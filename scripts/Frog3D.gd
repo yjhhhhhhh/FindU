@@ -50,41 +50,62 @@ func _build() -> void:
 	add_child(body_pivot)
 
 	var lime := _mat(Color(0.65, 0.81, 0.36), 0.45)
+	var sage := _mat(Color(0.42, 0.64, 0.24), 0.52)
 	var cream := _mat(Color(0.96, 0.95, 0.89), 0.55)
+	var cheek := _mat(Color(0.98, 0.60, 0.66), 0.72)
+	var smile_m := _mat(Color(0.26, 0.38, 0.16), 0.55)
 	var dark_eye := _mat(Color(0.08, 0.08, 0.05), 0.12)
 	var white := _mat(Color(1.0, 1.0, 1.0), 0.15)
 	var nostril := _mat(Color(0.28, 0.38, 0.18), 0.65)
 
-	# Chubby plump body (lime-green dome + creamy round belly)
+	# Chubby plump body (lime-green dome + creamy round belly + cute back freckles!)
 	_sphere(body_pivot, Vector3(0, 0.34, -0.02), Vector3(0.92, 0.68, 1.02), lime, 24, 16)
 	_sphere(body_pivot, Vector3(0, 0.21, 0.14), Vector3(0.84, 0.46, 0.86), cream, 24, 16)
+	for sp_pos in [
+		[Vector3(-0.14, 0.63, -0.08), Vector3(0.14, 0.06, 0.14)],
+		[Vector3(0.16, 0.60, -0.18), Vector3(0.12, 0.05, 0.12)],
+		[Vector3(-0.04, 0.54, -0.32), Vector3(0.16, 0.06, 0.15)],
+	]:
+		_sphere(body_pivot, sp_pos[0], sp_pos[1], sage, 10, 6)
 
-	# Big protruding eyes with lime outer socket + cream iris rim + glossy black eye + white highlight!
+	# Big protruding eyes with lime outer socket + cream iris rim + glossy black eye + white highlights!
 	for sx in [-0.28, 0.28]:
 		var side := signf(sx)
 		_sphere(body_pivot, Vector3(sx, 0.58, 0.28), Vector3(0.32, 0.32, 0.30), lime, 18, 12)
 		_sphere(body_pivot, Vector3(sx + side * 0.03, 0.58, 0.33), Vector3(0.26, 0.26, 0.26), cream, 18, 12)
-		_sphere(body_pivot, Vector3(sx + side * 0.045, 0.58, 0.36), Vector3(0.21, 0.22, 0.20), dark_eye, 18, 12)
-		_sphere(body_pivot, Vector3(sx + side * 0.065, 0.63, 0.44), Vector3(0.065, 0.065, 0.04), white, 10, 6)
+		_sphere(body_pivot, Vector3(sx + side * 0.045, 0.592, 0.405), Vector3(0.178, 0.196, 0.176), dark_eye, 18, 12)
+		_sphere(body_pivot, Vector3(sx + side * 0.065, 0.637, 0.481), Vector3(0.068, 0.068, 0.04), white, 10, 6)
+		_sphere(body_pivot, Vector3(sx + side * 0.025, 0.559, 0.487), Vector3(0.032, 0.032, 0.03), white, 8, 5)
+		_sphere(body_pivot, Vector3(side * 0.308, 0.334, 0.398), Vector3(0.14, 0.09, 0.06), cheek, 10, 6)
 
-	# Two tiny nostrils on the snout
+	# Cheerful wide frog smile crease + nostrils!
+	var smile: Array[Vector3] = []
+	for j in range(13):
+		var x := (j-6)/6.
+		smile.append(Vector3(x*.183,.29+.042*x*x,.564-.038*x*x))
+	CraftMesh.put(body_pivot,HomeFurniture3D.swept_tube(smile,.009,7),Vector3.ZERO,smile_m)
+
 	_sphere(body_pivot, Vector3(-0.06, 0.43, 0.49), Vector3(0.032, 0.032, 0.02), nostril, 8, 6)
 	_sphere(body_pivot, Vector3(0.06, 0.43, 0.49), Vector3(0.032, 0.032, 0.02), nostril, 8, 6)
 
-	# Chubby folded hind legs + stubby front legs & little toes
+	# Chubby folded hind legs + 3-toed webbed frog feet & stubby front paws!
 	for sx in [-0.36, 0.36]:
+		var s := signf(sx)
 		_sphere(body_pivot, Vector3(sx, 0.18, -0.22), Vector3(0.26, 0.28, 0.38), lime, 14, 10)
-		_sphere(body_pivot, Vector3(sx * 0.92, 0.05, -0.08), Vector3(0.18, 0.09, 0.22), lime, 12, 8)
+		_sphere(body_pivot, Vector3(sx * 0.92, 0.05, -0.08), Vector3(0.18, 0.08, 0.20), lime, 12, 8)
+		for ti in [-1, 0, 1]:
+			_sphere(body_pivot, Vector3(sx * 0.92 + float(ti) * 0.055 + s * 0.02, 0.04, 0.05), Vector3(0.055, 0.045, 0.12), lime, 8, 6)
 	for sx in [-0.28, 0.28]:
 		_sphere(body_pivot, Vector3(sx, 0.14, 0.28), Vector3(0.15, 0.22, 0.15), lime, 12, 8)
-		_sphere(body_pivot, Vector3(sx, 0.045, 0.33), Vector3(0.17, 0.08, 0.18), lime, 12, 8)
+		_sphere(body_pivot, Vector3(sx, 0.045, 0.33), Vector3(0.16, 0.07, 0.16), lime, 12, 8)
+		for ti in [-1, 0, 1]:
+			_sphere(body_pivot, Vector3(sx + float(ti) * 0.042, 0.035, 0.41), Vector3(0.045, 0.038, 0.085), lime, 8, 6)
 
 
 func scare_away(from_pos: Vector3) -> void:
 	if fleeing:
 		return
 	fleeing = true
-	SoundFX.play("frog_croak", -4.5, randf_range(0.92, 1.14))
 	var away := Vector3(position.x - from_pos.x, 0.0, position.z - from_pos.z)
 	if away.length() < 0.05:
 		away = Vector3(1.0, 0.0, 0.5)

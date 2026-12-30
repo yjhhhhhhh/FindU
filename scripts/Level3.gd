@@ -93,7 +93,9 @@ var butterfly: Node3D = null
 var butterfly_wing_l: Node3D = null
 var butterfly_wing_r: Node3D = null
 var butterfly_vel := Vector3.ZERO
+var butterfly_dir := Vector3.FORWARD
 var butterfly_life: float = 0.0
+var _step_puff_mesh: SphereMesh = null
 
 
 func init_role(p_role: String) -> void:
@@ -111,15 +113,16 @@ func _ready() -> void:
 	_build_player_and_camera()
 	_build_hud()
 
-	_show_toast("第3关·炽热秋枫林！你惹TA生气啦！快绕过火焰先找到「珍珠奶茶」，再去长凳哄TA开心~", 6.5)
+	_show_toast("第3关·炽热秋枫林！你惹TA生气啦！快绕过火焰先找到TA最爱的「藏青盐咸奶绿」，再去长凳哄TA开心~", 6.5)
 
 
 func _mat(col: Color, roughness: float = 0.85, emission: Color = Color.BLACK, emit_energy: float = 0.0, alpha: float = 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(col.r, col.g, col.b, alpha)
+	var a := alpha if alpha < 1.0 else col.a
+	m.albedo_color = Color(col.r, col.g, col.b, a)
 	m.roughness = roughness
 	m.metallic_specular = 0.14 if roughness > 0.45 else 0.36
-	if alpha < 1.0:
+	if a < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if emit_energy > 0.0:
 		m.emission_enabled = true
@@ -140,7 +143,7 @@ func _build_sky_and_lighting() -> void:
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.34, 0.26, 0.30)
+	env.ambient_light_color = Color(0.49, 0.425, 0.51)
 	env.ambient_light_energy = 0.46
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.38, 0.22, 0.22)
@@ -154,6 +157,8 @@ func _build_sky_and_lighting() -> void:
 	sun.light_color = Color(1.0, 0.78, 0.56)
 	sun.light_energy = 0.66
 	sun.shadow_enabled = true
+	sun.shadow_opacity = .69
+	sun.directional_shadow_max_distance = 41.
 	sun.rotation_degrees = Vector3(-50, -35, 0)
 	add_child(sun)
 
@@ -175,7 +180,7 @@ func _build_autumn_canyon_terrain() -> void:
 
 	var grass_mesh := MeshInstance3D.new()
 	var gm := BoxMesh.new()
-	gm.size = Vector3(HALF_W * 2.0, 0.5, HALF_D * 2.0)
+	gm.size = Vector3(HALF_W * 2.0 + 40.0, 0.5, HALF_D * 2.0 + 40.0)
 	grass_mesh.mesh = gm
 	grass_mesh.material_override = VisualPolish.make_terrain_mat(
 		Color(0.36, 0.28, 0.16), Color(0.56, 0.38, 0.18), Color(0.16, 0.14, 0.18), 0.48
@@ -199,25 +204,16 @@ func _build_autumn_canyon_terrain() -> void:
 		Vector3(-11.0, 0, 0.8), Vector3(-18.5, 0, 1.0), Vector3(-22.0, 0, 2.0),
 		GATE2_POS, Vector3(-21.5, 0, 13.0), Vector3(-4.0, 0, 13.0), BENCH_POS + Vector3(-2.5, 0, 0)
 	]
-	var path_mat := VisualPolish.make_organic_mat(Color(0.64, 0.48, 0.32), 1.9, 0.78, 0.97)
-	for i in range(s_pts.size() - 1):
-		var a: Vector3 = s_pts[i]
-		var b: Vector3 = s_pts[i + 1]
-		var seg := a.lerp(b, 0.5)
-		var dist := a.distance_to(b)
-		var p_mesh := MeshInstance3D.new()
-		var pm := CylinderMesh.new()
-		pm.top_radius = 1.15
-		pm.bottom_radius = 1.25
-		pm.height = 0.05
-		pm.radial_segments = 8
-		p_mesh.mesh = pm
-		p_mesh.material_override = path_mat
-		p_mesh.position = Vector3(seg.x, 0.02, seg.z)
-		p_mesh.scale = Vector3(1.0, 1.0, max(1.0, dist * 0.48))
-		add_child(p_mesh)
-		if b.distance_to(seg) > 0.05:
-			p_mesh.look_at(Vector3(b.x, 0.02, b.z), Vector3.UP)
+	Woodland.trail(self,s_pts,3)
+	Woodland.meadow(self,Vector2(HALF_W+6.,HALF_D+6.),3)
+	# Recede into a second forest beyond the canyon bounds.
+	for side in [-1.,1.]:
+		for j in range(16):
+			var edge := Node3D.new()
+			edge.position = Vector3(-32.+4.3*j,0,side*(HALF_D+2.5+1.4*cos(j)))
+			edge.scale = Vector3.ONE*(1.25+.23*sin(j*5.6))
+			add_child(edge)
+			Woodland.tree(edge,j%3==0,Color("ad5630") if j%2 else Color("d48a34"))
 
 	# Floating warm autumn embers
 	var rng := RandomNumberGenerator.new()
@@ -280,39 +276,7 @@ func _spawn_autumn_tree(pos: Vector3, sc: float, is_maple: bool) -> void:
 	tree.scale = Vector3(sc * asym, sc * (2.0 - asym), sc)
 	tree.rotation.y = fmod(absf(pos.x * 1.9 + pos.z * 3.1), TAU)
 
-	var trunk := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.28
-	tm.bottom_radius = 0.42
-	tm.height = 1.9
-	tm.radial_segments = 6
-	trunk.mesh = tm
-	trunk.material_override = VisualPolish.make_organic_mat(Color(0.40, 0.25, 0.17), 2.4, 0.78, 0.96)
-	trunk.position = Vector3(0, 0.95, 0)
-	tree.add_child(trunk)
-
-	var canopy := Node3D.new()
-	canopy.position = Vector3(0, 1.8, 0)
-	tree.add_child(canopy)
-
-	var leaf_col := Color(0.84, 0.32, 0.17) if is_maple else Color(0.82, 0.54, 0.19)
-	for lobe in [
-		[Vector3(0, 0.85, 0), Vector3(1.0, 1.0, 1.0)],
-		[Vector3(-0.46, 0.55, 0.20), Vector3(0.66, 0.62, 0.66)],
-		[Vector3(0.44, 0.60, -0.18), Vector3(0.62, 0.58, 0.64)],
-	]:
-		var crown := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 1.32
-		sm.height = 2.05
-		sm.radial_segments = 7
-		sm.rings = 4
-		crown.mesh = sm
-		crown.material_override = VisualPolish.make_organic_mat(leaf_col, 1.5, 0.66, 0.92)
-		crown.position = lobe[0]
-		crown.scale = lobe[1]
-		canopy.add_child(crown)
-
+	var canopy := Woodland.tree(tree, false, Color("d45429") if is_maple else Color("e6962e"))
 	add_child(tree)
 	sway_nodes.append({"node": canopy, "phase": pos.x * 0.4 + pos.z * 0.3, "amp": 0.04})
 
@@ -333,16 +297,7 @@ func _spawn_rock(pos: Vector3, sc: float) -> void:
 	rock.position = pos
 	rock.scale = Vector3(sc * 1.12, sc * 0.85, sc * 0.96)
 	rock.rotation.y = pos.x * 2.1 - pos.z * 1.3
-	var m := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.85
-	sm.height = 1.05
-	sm.radial_segments = 5
-	sm.rings = 3
-	m.mesh = sm
-	m.material_override = VisualPolish.make_organic_mat(Color(0.44, 0.40, 0.42), 2.2, 0.76, 0.98)
-	m.position = Vector3(0, 0.35, 0)
-	rock.add_child(m)
+	Woodland.stone(rock, true)
 	add_child(rock)
 
 	var body := StaticBody3D.new()
@@ -371,22 +326,33 @@ func _build_flames() -> void:
 	var outer_mat := _mat(Color(1.0, 0.34, 0.10), 0.3, Color(1.0, 0.30, 0.06), 1.35, 0.90)
 	var mid_mat := _mat(Color(1.0, 0.56, 0.14), 0.25, Color(1.0, 0.50, 0.10), 1.50, 0.92)
 	var core_mat := _mat(Color(1.0, 0.90, 0.28), 0.2, Color(1.0, 0.86, 0.22), 1.85)
-	var stone_mat := _mat(Color(0.28, 0.24, 0.26), 0.95)
-	var log_mat := _mat(Color(0.26, 0.16, 0.12), 0.95)
+	var stone_mat := VisualPolish.make_organic_mat(Color(0.32, 0.28, 0.30), 2.8, 0.80, 0.96)
+	var log_mat := VisualPolish.make_wood_mat(Color(0.26, 0.16, 0.12), Vector2(1.0, 3.8), 0.78, 0.95)
+	var ember_bed_mat := _mat(Color(0.88, 0.26, 0.06), 0.60, Color(0.95, 0.32, 0.06), 1.35)
 
 	for fp in FLAME_POSITIONS:
 		var f := Node3D.new()
 		f.position = fp
 
+		# Stone-ring campfire hearth + glowing ember bed
+		for si in range(9):
+			var sa := float(si) / 9.0 * TAU
+			var cob := MeshInstance3D.new()
+			var cbm := SphereMesh.new()
+			cbm.radius = 0.18; cbm.height = 0.14; cbm.radial_segments = 6; cbm.rings = 3
+			cob.mesh = cbm; cob.material_override = stone_mat
+			cob.position = Vector3(cos(sa) * 0.72, 0.07, sin(sa) * 0.72)
+			cob.scale = Vector3(1.15, 0.72, 0.95)
+			f.add_child(cob)
 		var base := MeshInstance3D.new()
 		var bm := CylinderMesh.new()
-		bm.top_radius = 0.72
-		bm.bottom_radius = 0.85
-		bm.height = 0.18
-		bm.radial_segments = 8
+		bm.top_radius = 0.62
+		bm.bottom_radius = 0.66
+		bm.height = 0.08
+		bm.radial_segments = 10
 		base.mesh = bm
-		base.material_override = stone_mat
-		base.position = Vector3(0, 0.09, 0)
+		base.material_override = ember_bed_mat
+		base.position = Vector3(0, 0.04, 0)
 		f.add_child(base)
 
 		# Crossed charred firewood logs
@@ -434,7 +400,7 @@ func _build_flames() -> void:
 		f.add_child(light)
 
 		add_child(f)
-		flames.append({"pos": fp, "pivot": flame_pivot, "phase": fp.x * 0.5 + fp.z * 0.3})
+		flames.append({"pos": fp, "pivot": flame_pivot, "light": light, "phase": fp.x * 0.5 + fp.z * 0.3})
 
 		var body := StaticBody3D.new()
 		body.position = fp
@@ -450,49 +416,16 @@ func _build_flames() -> void:
 
 func _build_interactives() -> void:
 	for cfg in MUSHROOM_CONFIGS:
-		var m := Node3D.new()
-		m.position = cfg["pos"]
-
-		var stem := MeshInstance3D.new()
-		var stm := CylinderMesh.new()
-		stm.top_radius = 0.18
-		stm.bottom_radius = 0.24
-		stm.height = 0.65
-		stm.radial_segments = 7
-		stem.mesh = stm
-		stem.material_override = _mat(Color(0.95, 0.90, 0.80))
-		stem.position = Vector3(0, 0.32, 0)
-		m.add_child(stem)
-
-		var cap := MeshInstance3D.new()
-		var cm := SphereMesh.new()
-		cm.radius = 0.62
-		cm.height = 0.65
-		cm.radial_segments = 8
-		cm.rings = 4
-		cap.mesh = cm
-		var cap_mat := _mat(Color(0.68, 0.46, 0.84))
-		cap.material_override = cap_mat
-		cap.position = Vector3(0, 0.72, 0)
-		m.add_child(cap)
-
-		var light := OmniLight3D.new()
-		light.light_color = Color(1.0, 0.78, 0.48)
-		light.light_energy = 0.2
-		light.omni_range = 4.2
-		light.position = Vector3(0, 0.9, 0)
-		m.add_child(light)
-
-		add_child(m)
-		sway_nodes.append({"node": m, "phase": cfg["pos"].x * 0.4, "amp": 0.03})
+		var md := ObstacleBuilder.build_glowing_mushroom(self, cfg["pos"], Color(1.0, 0.78, 0.48))
+		sway_nodes.append({"node": md["root"], "phase": cfg["pos"].x * 0.4, "amp": 0.03})
 		mushroom_nodes.append({
 			"pos": cfg["pos"], "reveal": cfg["reveal"],
-			"mat": cap_mat, "light": light, "lit": false
+			"mat": md["mat"], "light": md["light"], "lit": false
 		})
 
 	var freqs := [523.25, 659.25]
 	for i in range(PAD_POSITIONS.size()):
-		var pad := NotePad3D.create(PAD_POSITIONS[i], freqs[i])
+		var pad := NotePad3D.create(PAD_POSITIONS[i], freqs[i], 3)
 		pad.visible = false
 		add_child(pad)
 		pad_nodes.append({"node": pad, "pos": PAD_POSITIONS[i], "revealed": false, "lit": false})
@@ -508,46 +441,59 @@ func _build_bench_and_partner() -> void:
 	bench.position = BENCH_POS
 	add_child(bench)
 
-	var wood_mat := _mat(Color(0.66, 0.44, 0.24), 0.85)
-	var iron_mat := _mat(Color(0.22, 0.24, 0.28), 0.45)
+	var wood_mat := HomeFurniture3D.wood_mat(Color("ad6e42"))
+	var iron_mat := _mat(Color(0.20, 0.22, 0.26), 0.42)
+	var brass_m := _mat(Color(0.90, 0.74, 0.36), 0.28)
 
-	# 3D Park Bench Seat (width = 5.4m along X: [-2.7, +2.7]), Backrest, Armrests & Legs
-	var seat := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(5.4, 0.14, 1.05)
-	seat.mesh = sm
-	seat.material_override = wood_mat
-	seat.position = Vector3(0, 0.50, 0)
-	bench.add_child(seat)
+	# Extended Slatted Cedar & Cast-Iron Park Bench (width = 7.4m along X: [-3.7, +3.7])
+	for sz in [-0.34, 0.0, 0.34]:
+		var slat := MeshInstance3D.new()
+		var slm := BoxMesh.new()
+		slm.size = Vector3(7.4, 0.09, 0.29)
+		slat.mesh = CraftMesh.rounded(slm.size,.026); slat.material_override = wood_mat
+		slat.position = Vector3(0, 0.51, sz)
+		bench.add_child(slat)
 
-	var back := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(5.4, 0.65, 0.12)
-	back.mesh = bm
-	back.material_override = wood_mat
-	back.position = Vector3(0, 0.92, -0.46)
-	back.rotation_degrees = Vector3(-10, 0, 0)
-	bench.add_child(back)
+	for bi in range(2):
+		var by := 0.76 + float(bi) * 0.32
+		var bz := -0.45 - float(bi) * 0.05
+		var b_slat := MeshInstance3D.new()
+		var bsm := BoxMesh.new()
+		bsm.size = Vector3(7.4, 0.24, 0.09)
+		b_slat.mesh = CraftMesh.rounded(bsm.size,.029); b_slat.material_override = wood_mat
+		b_slat.position = Vector3(0, by, bz)
+		b_slat.rotation_degrees = Vector3(-10, 0, 0)
+		bench.add_child(b_slat)
 
-	for sx in [-2.62, 2.62]:
-		var arm := MeshInstance3D.new()
-		var am := BoxMesh.new()
-		am.size = Vector3(0.14, 0.34, 0.95)
-		arm.mesh = am
-		arm.material_override = iron_mat
-		arm.position = Vector3(sx, 0.68, 0)
-		bench.add_child(arm)
+	for sx in [-3.62, 0.0, 3.62]:
+		for sz_r in [-0.34, 0.34]:
+			var rivet := MeshInstance3D.new()
+			var rvm := SphereMesh.new()
+			rvm.radius = 0.035; rvm.height = 0.04; rvm.radial_segments = 8
+			rivet.mesh = rvm; rivet.material_override = brass_m
+			rivet.position = Vector3(sx * 0.94, 0.56, sz_r)
+			bench.add_child(rivet)
 
-		var leg := MeshInstance3D.new()
-		var lm := BoxMesh.new()
-		lm.size = Vector3(0.18, 0.50, 0.88)
-		leg.mesh = lm
-		leg.material_override = iron_mat
-		leg.position = Vector3(sx * 0.92, 0.25, 0)
-		bench.add_child(leg)
+	for sx in [-3.62, 3.62]:
+		var hoop: Array[Vector3] = [
+			Vector3(sx,.457,.357),Vector3(sx,.743,.335),Vector3(sx,.84,.261),
+			Vector3(sx,.84,-.325),Vector3(sx,.89,-.478),Vector3(sx,1.16,-.537)]
+		CraftMesh.put(bench,HomeFurniture3D.swept_tube(hoop,.057,10),Vector3.ZERO,iron_mat)
+		CraftMesh.block(bench,Vector3(sx,.882,-.02),Vector3(.171,.078,.665),wood_mat,.036)
+		HomeFurniture3D.sphere(bench,hoop[-1],Vector3.ONE*.153,brass_m)
+	for x in [-3.38,0.,3.38]:
+		for side in [-1.,1.]:
+			CraftMesh.block(bench,Vector3(x,.244,side*.322),Vector3(.14,.53,.137),iron_mat).rotation.x = -.239*side
+		CraftMesh.block(bench,Vector3(x,.46,0),Vector3(.14,.099,.971),iron_mat,.022)
+		CraftMesh.block(bench,Vector3(x,.823,-.509),Vector3(.133,.719,.109),iron_mat,.016).rotation.x = -.155
+		for y in [.761,1.08]:
+			HomeFurniture3D.sphere(bench,Vector3(x,y,-.396-(y-.761)*.156),Vector3(.066,.066,.039),brass_m)
+	for d in [-1.,1.]:
+		HomeFurniture3D.add_potted_plant(bench,Vector3(4.13*d,0,-.23),1.23,Color("684735"),Color("89813d"),true)
+	HomeFurniture3D.contact(bench,Vector3.UP*.027,Vector2(8.2,1.98),.43)
 
 	# Bench collider
-	_add_3d_box_collider(BENCH_POS + Vector3(0, 0.55, 0), Vector3(5.5, 1.1, 1.15))
+	_add_3d_box_collider(BENCH_POS + Vector3(0, 0.55, 0), Vector3(7.5, 1.1, 1.15))
 
 	# Partner sitting at the center of the bench!
 	partner_model = Chibi3D.create(partner_role)
@@ -591,6 +537,8 @@ func _build_bench_and_partner() -> void:
 func _build_player_and_camera() -> void:
 	player = PlayerController.new()
 	player.setup(role)
+	# Keep Level 3's Milk Tea quest earned in Maple Canyon while preserving all other worn keepsakes!
+	player.model.set_keepsake_equipped("milk_tea", false)
 	player.position = START_POS
 	player.moved_step.connect(_on_player_step)
 	player.landed.connect(_on_player_landed)
@@ -641,7 +589,7 @@ func _build_hud() -> void:
 
 func _refresh_hud(animate: bool = true) -> void:
 	if hud_label:
-		hud_label.text = "第 3 关 · 炽热秋枫林    ◆ 石阶 %d/2    ◆ 蘑菇 %d/4    ◆ 珍珠奶茶 %s" % [
+		hud_label.text = "第 3 关 · 炽热秋枫林    ◆ 石阶 %d/2    ◆ 蘑菇 %d/4    ◆ 藏青盐咸奶绿 %s" % [
 			pads_lit, lit_mushrooms, "已端稳" if milk_tea_found else "寻觅中"
 		]
 		if animate:
@@ -659,17 +607,25 @@ func _on_player_landed(pos: Vector3, impact: float) -> void:
 
 
 func _on_player_step(pos: Vector3) -> void:
+	if _step_puff_mesh == null:
+		_step_puff_mesh = SphereMesh.new()
+		_step_puff_mesh.radius = 0.11
+		_step_puff_mesh.height = 0.12
+		_step_puff_mesh.radial_segments = 8
+		_step_puff_mesh.rings = 4
 	var puff := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.15
-	sm.height = 0.18
-	puff.mesh = sm
-	var pcol := Color(0.16, 0.15, 0.16, 0.72) if char_timer > 0.0 else Color(0.92, 0.86, 0.76, 0.55)
-	puff.material_override = _mat(pcol)
-	puff.position = pos + Vector3(0, 0.1, 0)
+	puff.mesh = _step_puff_mesh
+	var pcol := Color(0.16, 0.15, 0.16) if char_timer > 0.0 else Color(0.88, 0.80, 0.68)
+	var pmat := _mat(pcol, 0.92, Color.BLACK, 0.0, 0.56 if char_timer > 0.0 else 0.42)
+	puff.material_override = pmat
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	puff.position = pos + Vector3(0, 0.06, 0)
+	puff.scale = Vector3.ONE * 0.65
 	add_child(puff)
 	var tw := create_tween()
-	tw.tween_property(puff, "scale", Vector3.ONE * 1.8, 0.35)
+	tw.tween_property(puff, "scale", Vector3(1.55, 0.75, 1.55), 0.38)
+	tw.parallel().tween_property(puff, "position:y", pos.y + 0.16, 0.38)
+	tw.parallel().tween_property(pmat, "albedo_color:a", 0.0, 0.38)
 	tw.tween_callback(puff.queue_free)
 
 
@@ -719,7 +675,7 @@ func _spawn_butterfly() -> void:
 	elif not milk_tea_found:
 		if milk_tea_revealed:
 			target = MILKTEA_POS
-			hint_msg = "蝴蝶正朝着火焰谷的「珍珠奶茶」飞去~"
+			hint_msg = "蝴蝶正朝着火焰谷的「藏青盐咸奶绿」飞去~"
 		else:
 			target = mushroom_nodes[1]["pos"]
 			hint_msg = "蝴蝶正朝着火焰谷的发光蘑菇飞去~"
@@ -735,7 +691,8 @@ func _spawn_butterfly() -> void:
 	dir.y = 0.0
 	if dir.length() < 0.05:
 		dir = Vector3.FORWARD
-	butterfly_vel = dir.normalized() * 6.8
+	butterfly_dir = dir.normalized()
+	butterfly_vel = butterfly_dir * 6.8
 	butterfly.look_at(butterfly.position + butterfly_vel, Vector3.UP)
 	butterfly_life = 2.8
 	_show_toast(hint_msg, 2.8)
@@ -748,20 +705,22 @@ func _start_bench_minigame() -> void:
 	if minimap:
 		minimap.visible = false
 
-	# Sit at the side the player approached from
-	player_seat_x = -2.05 if player.position.x < BENCH_POS.x else 2.05
+	# Sit at the far end of the extended 7.4m bench, partner on the opposite half!
+	var from_left := player.position.x < BENCH_POS.x
+	player_seat_x = -3.10 if from_left else 3.10
 	player_target_x = player_seat_x
-	partner_seat_x = 0.0
-	partner_target_x = 0.0
+	partner_seat_x = 1.15 if from_left else -1.15
+	partner_target_x = partner_seat_x
 	angry_scoot_t = 0.0
 	player.position = BENCH_POS + Vector3(player_seat_x, 0.56, 0.08)
+	partner_model.position = BENCH_POS + Vector3(partner_seat_x, 0.56, 0.08)
 
-	# Partner turns head to the OPPOSITE side!
+	# Partner turns head away briefly, then turns back quickly so you MUST play red-light green-light!
 	look_state = "AWAY"
-	look_timer = 2.4
+	look_timer = 1.05
 	_update_partner_head_target()
 	bench_status_lbl.visible = true
-	_show_toast("你悄悄坐在长凳一端！按【A / D】慢慢挪过去，注意看头顶预警，TA回头时千万别动！", 6.5)
+	_show_toast("你悄悄坐在长凳一端！按【A / D】慢慢挪过去，TA很快会回头看，预警亮起时千万别动！", 6.5)
 
 
 func _update_partner_head_target() -> void:
@@ -783,81 +742,80 @@ func _update_bench_minigame(delta: float) -> void:
 		catch_cooldown -= delta
 
 	# State machine for Partner turning head back to check!
+	var gap_m := maxf(0.0, absf(player_seat_x - partner_seat_x) - 0.65)
 	look_timer -= delta
 	if look_state == "AWAY":
 		alert_indicator.visible = false
-		bench_status_lbl.text = "【安全】TA正扭头生闷气中 —— 按 A / D 悄悄挪过去！"
+		bench_status_lbl.text = "距 TA %.1fm  ·  【安全】TA正扭头生闷气 —— 按 A / D 悄悄挪过去！" % gap_m
 		bench_status_lbl.add_theme_color_override("font_color", Color(0.65, 1.0, 0.72))
 		if look_timer <= 0.0:
 			look_state = "WARN"
-			look_timer = 0.75
+			look_timer = 0.58
 			alert_indicator.visible = true
 			alert_mat.albedo_color = Color(1.0, 0.85, 0.20)
 			alert_mat.emission = Color(1.0, 0.80, 0.15)
 			SoundFX.play("warn")
 	elif look_state == "WARN":
 		alert_indicator.visible = true
-		bench_status_lbl.text = "【注意！】TA好像要回头了，快停下来！！"
+		bench_status_lbl.text = "距 TA %.1fm  ·  【注意！】TA好像要回头了，快停下来！！" % gap_m
 		bench_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.32))
 		if look_timer <= 0.0:
 			look_state = "WATCH"
-			look_timer = randf_range(1.25, 1.65)
+			look_timer = randf_range(1.15, 1.55)
 			_update_partner_head_target()
 			alert_mat.albedo_color = Color(1.0, 0.25, 0.25)
 			alert_mat.emission = Color(1.0, 0.20, 0.20)
 	elif look_state == "WATCH":
 		alert_indicator.visible = true
-		bench_status_lbl.text = "【别动！】TA正在回头盯着你！！"
+		bench_status_lbl.text = "距 TA %.1fm  ·  【别动！】TA正在回头盯着你！！" % gap_m
 		bench_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.42, 0.42))
 		if look_timer <= 0.0:
 			look_state = "AWAY"
-			look_timer = randf_range(1.9, 2.7)
+			look_timer = randf_range(0.95, 1.48)
 			_update_partner_head_target()
 
-	# Player scooting along the bench
+	# Player scooting along the extended 7.4m bench
 	var move_x := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
 	if angry_scoot_t > 0.0:
 		angry_scoot_t = maxf(0.0, angry_scoot_t - delta)
-		# Rapidly scoot partner & nudged player smoothly toward targets (no teleporting!)
-		partner_seat_x = move_toward(partner_seat_x, partner_target_x, 2.8 * delta)
-		player_seat_x = move_toward(player_seat_x, player_target_x, 2.4 * delta)
+		partner_seat_x = move_toward(partner_seat_x, partner_target_x, 3.0 * delta)
+		player_seat_x = move_toward(player_seat_x, player_target_x, 2.6 * delta)
 	elif absf(move_x) > 0.1:
 		if look_state == "WATCH" and catch_cooldown <= 0.0:
 			# Caught moving! Partner gets angry, shakes head & arms, and rapidly scoots away!
-			catch_cooldown = 1.25
+			catch_cooldown = 1.15
 			angry_scoot_t = 0.48
 			var away_dir := signf(partner_seat_x - player_seat_x)
 			if away_dir == 0.0:
 				away_dir = 1.0
-			partner_target_x = clampf(partner_seat_x + away_dir * 0.85, -2.15, 2.15)
+			partner_target_x = clampf(partner_seat_x + away_dir * 1.15, -3.15, 3.15)
 			player_target_x = player_seat_x
-			if absf(partner_target_x - player_seat_x) < 1.15:
-				player_target_x = clampf(player_seat_x - away_dir * 0.60, -2.2, 2.2)
+			if absf(partner_target_x - player_seat_x) < 1.35:
+				player_target_x = clampf(player_seat_x - away_dir * 0.78, -3.20, 3.20)
 
 			# Turn partner head back away in a huff & play angry animation + anger puffs!
 			look_state = "AWAY"
-			look_timer = 1.75
+			look_timer = 1.15
 			_update_partner_head_target()
 			partner_model.trigger_angry()
 			SoundFX.play("angry")
-			GameJuice.hitstop(0.065, 0.06)
-			GameJuice.add_trauma(0.42)
+			GameJuice.add_trauma(0.36)
 			_spawn_anger_puffs(BENCH_POS + Vector3(partner_seat_x, 2.1, 0.1))
-			_show_toast("被发现了！！TA气鼓鼓地迅速往另一边挪远了一截！", 2.8)
+			_show_toast("被发现了！！TA气鼓鼓地迅速往另一边挪远了一大截！", 2.8)
 		else:
-			player_seat_x = clampf(player_seat_x + move_x * 1.25 * delta, -2.2, 2.2)
+			player_seat_x = clampf(player_seat_x + move_x * 0.95 * delta, -3.22, 3.22)
 			player_target_x = player_seat_x
 
 	player.position = BENCH_POS + Vector3(player_seat_x, 0.56, 0.08)
 	partner_model.position = BENCH_POS + Vector3(partner_seat_x, 0.56, 0.08)
 
-	# Close-up cozy bench camera + trauma shake
-	var cam_target := BENCH_POS + Vector3(0, 2.5, 5.4)
+	# Close-up cozy bench camera framing the full 7.4m bench + trauma shake
+	var cam_target := BENCH_POS + Vector3(0, 2.75, 6.75)
 	camera.position = camera.position.lerp(cam_target, min(1.0, delta * 5.0))
-	camera.look_at(BENCH_POS + Vector3(0, 1.35, 0), Vector3.UP)
+	camera.look_at(BENCH_POS + Vector3(0, 1.32, 0), Vector3.UP)
 	GameJuice.apply_camera_shake(camera)
 
-	# Touching partner & gifting the Milk Tea!
+	# Touching partner & gifting TA's favorite Salty Milk Green Tea!
 	if angry_scoot_t <= 0.0 and absf(player_seat_x - partner_seat_x) < 0.72:
 		cleared = true
 		alert_indicator.visible = false
@@ -866,14 +824,14 @@ func _update_bench_minigame(delta: float) -> void:
 		player.model.set_holding_milktea(false)
 		player.model.trigger_celebrate()
 		partner_model.trigger_celebrate()
-		# Place the gifted 3D Milk Tea right between them!
+		# Place the gifted 3D Salty Milk Green Tea right between them!
 		var gift := Keepsake3D.create("milk_tea")
 		gift.position = BENCH_POS + Vector3((player_seat_x + partner_seat_x) * 0.5, 0.55, 0.55)
 		gift.scale = Vector3.ONE * 0.75
 		add_child(gift)
 		_spawn_burst(BENCH_POS + Vector3((player_seat_x + partner_seat_x) * 0.5, 1.4, 0.2), Color(1.0, 0.65, 0.85), 18)
 		SoundFX.play("victory")
-		_show_toast("TA接过热乎乎的珍珠奶茶，终于破涕为笑啦！", 2.0)
+		_show_toast("TA接过最爱的藏青盐咸奶绿，终于破涕为笑啦！", 2.0)
 		var tw := create_tween()
 		tw.tween_interval(1.45)
 		tw.tween_callback(func():
@@ -914,6 +872,9 @@ func _process(delta: float) -> void:
 		var ph: float = fl["phase"]
 		fp.scale = Vector3(1.0 + sin(t * 9.0 + ph) * 0.08, 1.0 + sin(t * 12.0 + ph) * 0.16, 1.0 + cos(t * 8.0 + ph) * 0.08)
 		fp.rotation.z = sin(t * 6.5 + ph) * 0.06
+		var fli: OmniLight3D = fl["light"]
+		if fli:
+			fli.light_energy = 1.05 + sin(t * 11.0 + ph) * 0.18 + cos(t * 17.0 + ph) * 0.08
 
 	for em in embers:
 		var en: Node3D = em["node"]
@@ -927,7 +888,7 @@ func _process(delta: float) -> void:
 	if toast_timer > 0.0:
 		toast_timer -= delta
 		if toast_timer <= 0.0:
-			toast_panel.visible = false
+			GameUI.animate_toast_out(toast_panel)
 
 	if cleared:
 		return
@@ -946,9 +907,11 @@ func _process(delta: float) -> void:
 		return
 
 	if player and camera:
-		var target_cam := player.position + Vector3(0, 6.8, 8.2)
-		camera.position = camera.position.lerp(target_cam, min(1.0, delta * 6.5))
-		camera.look_at(player.position + Vector3(0, 1.1, 0), Vector3.UP)
+		var vel_xz := Vector3(player.velocity.x, 0.0, player.velocity.z)
+		var lead := (vel_xz * 0.16).limit_length(1.05)
+		var target_cam := player.position + lead + Vector3(0, 6.8, 8.2)
+		camera.position = camera.position.lerp(target_cam, min(1.0, delta * 5.8))
+		camera.look_at(player.position + lead * 0.6 + Vector3(0, 1.1, 0), Vector3.UP)
 		GameJuice.apply_camera_shake(camera)
 
 	if minimap:
@@ -957,17 +920,23 @@ func _process(delta: float) -> void:
 			active_gates.append(GATE1_POS)
 		if not gate2_open:
 			active_gates.append(GATE2_POS)
-		minimap.refresh(player.position, mushroom_nodes, pad_nodes, milk_tea_revealed and not milk_tea_found, MILKTEA_POS, active_gates)
+		var pyaw := player.model.rotation.y if (player and player.model) else 999.0
+		minimap.refresh(player.position, mushroom_nodes, pad_nodes, milk_tea_revealed and not milk_tea_found, MILKTEA_POS, active_gates, pyaw)
 
 	if butterfly and is_instance_valid(butterfly):
-		butterfly.position += butterfly_vel * delta
+		var weave := Vector3(-butterfly_dir.z, 0.0, butterfly_dir.x) * (sin(t * 7.5) * 1.45)
+		var step_v := butterfly_vel + weave
+		butterfly.position += step_v * delta
 		butterfly.position.y = 1.85 + sin(t * 14.0) * 0.25
+		if step_v.length() > 0.1:
+			butterfly.look_at(butterfly.position + step_v, Vector3.UP)
 		if butterfly_wing_l and butterfly_wing_r:
 			var flap := sin(t * 24.0) * 0.72
 			butterfly_wing_l.rotation.z = flap
 			butterfly_wing_r.rotation.z = -flap
 		butterfly_life -= delta
 		if butterfly_life <= 0.0:
+			_spawn_burst(butterfly.position, Color(1.0, 0.74, 0.44), 8)
 			butterfly.queue_free()
 			butterfly = null
 
@@ -994,7 +963,6 @@ func _process(delta: float) -> void:
 			lit_mushrooms += 1
 			var mmat: StandardMaterial3D = m["mat"]
 			mmat.albedo_color = Color(1.0, 0.80, 0.42)
-			mmat.emission_enabled = true
 			mmat.emission = Color(1.0, 0.72, 0.35)
 			mmat.emission_energy_multiplier = 0.65
 			create_tween().tween_property(m["light"], "light_energy", 1.15, 0.5)
@@ -1010,7 +978,7 @@ func _process(delta: float) -> void:
 			elif rev == "milktea" and not milk_tea_revealed:
 				milk_tea_revealed = true
 				milk_tea_node.visible = true
-				_show_toast("火焰谷中间闪烁着一杯热乎乎的「珍珠奶茶」！快躲开火苗去拿吧~", 4.5)
+				_show_toast("火焰谷中间闪烁着一杯TA最爱的「藏青盐咸奶绿」！快躲开火苗去拿吧~", 4.5)
 			elif rev == "pad1":
 				pad_nodes[1]["revealed"] = true
 				pad_nodes[1]["node"].visible = true
@@ -1029,19 +997,17 @@ func _process(delta: float) -> void:
 			if idx == 0 and not gate1_open:
 				gate1_open = true
 				SoundFX.play("gate")
-				GameJuice.hitstop(0.075, 0.06)
-				GameJuice.add_trauma(0.48)
+				GameJuice.add_trauma(0.32)
 				ObstacleBuilder.unlock(gate1_data)
-				_spawn_burst(GATE1_POS, Color(1.0, 0.65, 0.36), 22)
-				_show_toast("音符响起！东侧牧木栅栏的双扇木门敞开了，快进火焰谷找奶茶吧！", 4.5)
+				_spawn_burst(GATE1_POS, Color(1.0, 0.65, 0.36), 18)
+				_show_toast("音符响起！东侧火印熄灭，双扇枫火门敞开了，快进火焰谷找藏青盐咸奶绿吧！", 4.5)
 			elif idx == 1 and not gate2_open:
 				gate2_open = true
 				SoundFX.play("gate")
-				GameJuice.hitstop(0.075, 0.06)
-				GameJuice.add_trauma(0.48)
+				GameJuice.add_trauma(0.32)
 				ObstacleBuilder.unlock(gate2_data)
-				_spawn_burst(GATE2_POS, Color(1.0, 0.52, 0.58), 22)
-				_show_toast("音符响起！西侧红枫藤蔓消散，雕花铁艺公园拱门向你敞开了！", 4.5)
+				_spawn_burst(GATE2_POS, Color(1.0, 0.52, 0.58), 18)
+				_show_toast("音符响起！西侧的火印消散，赤焰拱门向你敞开了！", 4.5)
 
 	# Milk Tea pickup
 	if milk_tea_revealed and not milk_tea_found and ppos.distance_to(MILKTEA_POS) < 1.45:
@@ -1051,13 +1017,13 @@ func _process(delta: float) -> void:
 		SoundFX.play("keepsake")
 		_spawn_burst(MILKTEA_POS, Color(1.0, 0.86, 0.50), 14)
 		_refresh_hud()
-		_show_toast("拿到「全糖去冰珍珠奶茶」啦！快端着奶茶去东南角长凳找生气的TA吧~", 5.0)
+		_show_toast("拿到TA最爱的「藏青盐咸奶绿」啦！快端着去东南角长凳哄生气的TA吧~", 5.0)
 
 	# Reaching Park Bench
-	if ppos.distance_to(BENCH_POS) < 3.6:
+	if ppos.distance_to(BENCH_POS) < 4.5:
 		if not milk_tea_found:
 			if not bench_warn_no_tea:
 				bench_warn_no_tea = true
-				_show_toast("TA扭过头哼了一声：『两手空空就想来哄我？先把中部火焰谷的珍珠奶茶拿来再说！』", 5.5)
+				_show_toast("TA扭过头哼了一声：『两手空空就想来哄我？先把中部火焰谷里我最爱的藏青盐咸奶绿拿来再说！』", 5.5)
 		else:
 			_start_bench_minigame()

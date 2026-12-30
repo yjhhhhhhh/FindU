@@ -41,6 +41,7 @@ var vx: float = 0.0
 var ps: float = 0.0
 var vs: float = BASE_SPEED
 var lift: float = 0.45
+var prev_lift: float = 0.45
 var v_lift: float = 0.0
 var jump_cd: float = 0.0
 var jump_buffer: float = 0.0
@@ -144,8 +145,8 @@ func _setup_env_and_camera() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.11, 0.28, 0.42)
 	sky_mat.sky_horizon_color = Color(0.45, 0.72, 0.78)
-	sky_mat.ground_bottom_color = Color(0.12, 0.24, 0.28)
-	sky_mat.ground_horizon_color = Color(0.34, 0.56, 0.62)
+	sky_mat.ground_bottom_color = Color(.472,.704,.783)
+	sky_mat.ground_horizon_color = Color(.45,.72,.78)
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
@@ -154,14 +155,15 @@ func _setup_env_and_camera() -> void:
 	env.ambient_light_energy = 0.78
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.54, 0.78, 0.86)
-	env.fog_density = 0.0055
+	env.fog_density = .0083
 	world_env.environment = env
 	add_child(world_env)
 
 	sun_light = DirectionalLight3D.new()
 	sun_light.light_color = Color(1.0, 0.93, 0.78)
-	sun_light.light_energy = 1.12
+	sun_light.light_energy = .83
 	sun_light.shadow_enabled = true
+	sun_light.directional_shadow_max_distance = 52.
 	sun_light.rotation_degrees = Vector3(-42, 34, 0)
 	add_child(sun_light)
 
@@ -173,9 +175,82 @@ func _setup_env_and_camera() -> void:
 
 	camera = Camera3D.new()
 	camera.fov = 58.0
-	camera.far = 420.0
+	camera.far = 166.
 	add_child(camera)
 	camera.current = true
+
+
+func _build_gorge(top_y: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9187
+	# Offset peaks at different depths keep parallax when the opening camera swings out.
+	var peaks := CraftMesh.new()
+	for i in range(34):
+		var a := -.37+i*.132
+		var radius := rng.randf_range(72.,112.)
+		var p := Vector3(-cos(a)*radius,top_y+rng.randf_range(-14.,19.),sin(a)*radius)
+		var col := Color("45787c").darkened(rng.randf_range(0.,.31))
+		if absf(p.x)<32. and p.z>0.:
+			continue
+		peaks.tube(p-Vector3.UP*137.,p,24.,rng.randf_range(2.,8.),col,9)
+		peaks.lobe(p-Vector3.UP*3.,Vector3(8.,7.,8.),col,8,5,.17)
+	var ridges := CraftMesh.put(self,peaks.mesh())
+	ridges.visibility_range_end = 137.
+	ridges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Split the long gorge into cullable sections of basalt outcrops.
+	for s in range(0,int(TOTAL_DROP),40):
+		var rock := CraftMesh.new()
+		for side in [-1.,1.]:
+			for j in range(8):
+				var v := s+j*5.+rng.randf_range(-1.,1.)
+				var r := rng.randf_range(1.65,3.28)
+				var p := _slope_pos(side*(HALF_W+r+.54),v,rng.randf_range(3.2,6.8))
+				var c := Color("4f6c71").darkened(rng.randf_range(.0,.38))
+				# Irregular courses, with the narrowest section near the water.
+				var prev := p-Vector3(0,13.,4.)
+				var width := r*.97
+				for tier in range(4):
+					var u := (tier+1)*.25
+					var q := p-Vector3(0,13.,4.)*(1.-u)
+					var upper := r*(1.+.087*sin(v*5.+tier*2.53))
+					rock.tube(prev,q,width,upper,c.lightened(.028*(tier%3)),8)
+					var edge := q+Vector3(-side*upper*.85,0,upper*.25)
+					rock.lobe(edge,Vector3(.39,.72,.54),c.lightened(.06),7,4,.14)
+					prev = q-Vector3.UP*.057
+					width = upper*.89
+				rock.lobe(p-Vector3.UP*.8,Vector3(r,1.52,r),c,8,4,.091)
+				if s<220 or s>480:
+					rock.lobe(p+Vector3.UP*.14,Vector3(r*.88,.68,r*.84),Color("457256"),8,4,.11)
+					for k in range(9):
+						var a := k*2.4
+						var n := Vector3(cos(a),0,sin(a))
+						var root := p+n*r*.577+Vector3.UP*.433
+						for f in range(4):
+							var leaf_dir := n.rotated(Vector3.UP,(f-1.5)*.66)
+							rock.leaf(root,leaf_dir*(.6+.17*(f%3))+Vector3.UP*(.11+.18*f),.128,.26,Color("79a456") if f%2 else Color("36774f"))
+					if (j+s/40)%3==1:
+						var tree := Node3D.new()
+						tree.position = p+Vector3.UP*.522
+						tree.scale = Vector3.ONE*(.857+.183*cos(v*2.))
+						add_child(tree)
+						Woodland.tree(tree,true,Color("23564d"))
+				if j%3 == 1 and v>3.:
+					var flag := p+Vector3.BACK*r*.88
+					for k in range(5):
+						var base := flag+Vector3.RIGHT*(.24*k-.48)
+						rock.tube(base,base-Vector3.UP*rng.randf_range(1.4,4.5),.094,.021,Color("397154"),5)
+		var crag := CraftMesh.put(self,rock.mesh())
+		crag.visibility_range_end = 182.
+	var stream := PlaneMesh.new()
+	stream.size = Vector2(14.41,1.89)
+	stream.subdivide_width = 26
+	stream.subdivide_depth = 8
+	CraftMesh.put(self,stream,Vector3(0,top_y+.031,-.624),VisualPolish.make_water_mat(Color("247995"),Color("53c3c6"),Vector2(0.,-1.),1.3))
+	var lip := CraftMesh.new()
+	for i in range(57):
+		var x := -7.+i*.25
+		lip.lobe(Vector3(x,top_y-.039,.299+.129*sin(i*2.)),Vector3(.282,rng.randf_range(.06,.19),.29),Color("a8e7ef") if i%2 else Color("e2fbf7"),7,4)
+	CraftMesh.put(self,lip.mesh())
 
 
 func _build_cliff_and_waterfall() -> void:
@@ -188,6 +263,7 @@ func _build_cliff_and_waterfall() -> void:
 
 	# 1. Cliff-top forest ledge (s = 0, y ~ 610.6)
 	var top_y := TOTAL_DROP * SLOPE_SIN
+	_build_gorge(top_y)
 	var ledge := MeshInstance3D.new()
 	var lm := BoxMesh.new()
 	lm.size = Vector3(44.0, 6.0, 22.0)
@@ -197,23 +273,29 @@ func _build_cliff_and_waterfall() -> void:
 	add_child(ledge)
 
 	# Cliff-top forest trees framing the exit from the woods
-	for tx in [-12.0, -8.5, -5.2, 5.5, 9.0, 12.5]:
+	for tx in [-13.0, -9.5, -6.2, 10.5, 14.0, 17.5]:
 		_spawn_pine(Vector3(float(tx), top_y, randf_range(-8.5, -3.5)), randf_range(1.15, 1.55))
 
 	# 2. Steep 80-degree waterfall water curtain (6 long segments for clean tiling)
+	var ledge_plants := Node3D.new()
+	ledge_plants.position = Vector3(0,top_y,-10.5)
+	add_child(ledge_plants)
+	Woodland.meadow(ledge_plants,Vector2(19.,9.),4)
 	var wf_mat := VisualPolish.make_water_mat(
-		Color(0.06, 0.36, 0.56), Color(0.22, 0.78, 0.88), Vector2(0.0, -1.0), 2.55
+		Color(.046,.278,.408), Color(.136,.586,.683), Vector2(0.0, -1.0), 2.55
 	)
 	var seg_len := TOTAL_DROP / 6.0
 	for i in range(6):
 		var s_mid := (float(i) + 0.5) * seg_len
 		var water_plane := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(HALF_W * 2.0 + 1.8, seg_len + 1.5, 1.2)
+		var bm := PlaneMesh.new()
+		bm.size = Vector2(HALF_W*2.+1.8,seg_len+.005)
+		bm.subdivide_width = 18
+		bm.subdivide_depth = 86
 		water_plane.mesh = bm
 		water_plane.material_override = wf_mat
-		water_plane.position = _slope_pos(0.0, s_mid, -0.75)
-		water_plane.rotation_degrees = Vector3(SLOPE_TILT_DEG, 0.0, 0.0)
+		water_plane.position = _slope_pos(0.,s_mid,-.15)
+		water_plane.rotation_degrees = Vector3(90.+SLOPE_TILT_DEG,0,0)
 		add_child(water_plane)
 
 		# Back wet rock cliff behind the water curtain
@@ -222,7 +304,7 @@ func _build_cliff_and_waterfall() -> void:
 		bkm.size = Vector3(HALF_W * 2.0 + 18.0, seg_len + 2.0, 8.0)
 		backing.mesh = bkm
 		backing.material_override = cliff_mat
-		backing.position = _slope_pos(0.0, s_mid, -5.4)
+		backing.position = _slope_pos(0.0, s_mid + (.99 if i==0 else 0.), -5.4)
 		backing.rotation_degrees = Vector3(SLOPE_TILT_DEG, 0.0, 0.0)
 		add_child(backing)
 
@@ -239,15 +321,21 @@ func _build_cliff_and_waterfall() -> void:
 			var bh := rng.randf_range(16.0, 24.0)
 			var bd := rng.randf_range(6.0, 11.0)
 			wm.size = Vector3(bw, bh, bd)
-			wall.mesh = wm
+			wall.mesh = CraftMesh.rounded(wm.size.snapped(Vector3.ONE*.5),.96)
 			wall.material_override = cliff_mat
 			wall.position = _slope_pos(side * (HALF_W + 2.2 + bw * 0.42), s_pos, rng.randf_range(0.5, 3.2))
 			wall.rotation_degrees = Vector3(SLOPE_TILT_DEG + rng.randf_range(-6, 6), rng.randf_range(-12, 12), rng.randf_range(-5, 5))
+			if i==0:
+				wall.position.y -= bh*.77
 			add_child(wall)
 
-			# Zone 1: clinging forest pines & vines on upper cliff walls
+			# Grow trees from individual moss-covered shelves, including their roots.
 			if s_pos < 220.0 and i % 2 == 0:
-				var tree_p := _slope_pos(side * (HALF_W + 2.6 + rng.randf_range(0.0, 2.8)), s_pos, 4.0)
+				var tree_p := _slope_pos(side * (HALF_W + 2.6 + rng.randf_range(0.0, 2.8)), maxf(s_pos,5.), 4.0)
+				var shelf := CraftMesh.new()
+				shelf.tube(Vector3(0,-5.,-2.1),Vector3.DOWN*.22,1.37,2.,Color("38525a"),8)
+				shelf.lobe(Vector3.DOWN*.26,Vector3(2.18,.395,1.99),Color("386751"))
+				CraftMesh.put(self,shelf.mesh(),tree_p)
 				_spawn_pine(tree_p, rng.randf_range(0.85, 1.35))
 
 	# 4. Zone 2: Volumetric Cloud Mist Band (s ~ 195..225) & Dual 3D Rainbow Arches!
@@ -386,26 +474,34 @@ func _build_lagoon_and_shore() -> void:
 	var base_z := TOTAL_DROP * SLOPE_COS
 	# Deep sunlit emerald lagoon
 	var lagoon := MeshInstance3D.new()
-	var lgm := BoxMesh.new()
-	lgm.size = Vector3(68.0, 0.8, 42.0)
+	var lgm := PlaneMesh.new()
+	lgm.size = Vector2(370.,370.)
+	lgm.subdivide_width = 84
+	lgm.subdivide_depth = 84
 	lagoon.mesh = lgm
 	lagoon.material_override = VisualPolish.make_water_mat(
 		Color(0.04, 0.34, 0.44), Color(0.18, 0.78, 0.76), Vector2(0.0, 1.0), 0.75
 	)
-	lagoon.position = Vector3(0.0, -0.4, base_z + 10.0)
+	lagoon.position = Vector3(0.,0.,base_z+10.)
 	add_child(lagoon)
 
 	# Plunge pool mist foam ring at waterfall foot
 	var foot_foam := MeshInstance3D.new()
 	var ffm := CylinderMesh.new()
-	ffm.top_radius = 9.2
-	ffm.bottom_radius = 10.5
+	ffm.top_radius = 6.45
+	ffm.bottom_radius = 7.22
 	ffm.height = 0.22
 	ffm.radial_segments = 24
 	foot_foam.mesh = ffm
-	foot_foam.material_override = _mat(Color(0.92, 0.99, 1.0), 0.35, Color(0.84, 0.97, 1.0), 0.48, 0.74)
+	foot_foam.material_override = _mat(Color(0.92, 0.99, 1.0), 0.35, Color(0.84, 0.97, 1.0), 0.22, 0.37)
 	foot_foam.position = Vector3(0.0, 0.06, base_z + 1.5)
 	add_child(foot_foam)
+	var froth := CraftMesh.new()
+	for i in range(68):
+		var a := i*2.4
+		var p := Vector3(sin(a)*(6.4+.71*sin(4.*i)),.135,base_z+1.55+cos(a)*5.77)
+		froth.lobe(p,Vector3(.44+.24*sin(i),.174,.522),Color("a6dfdf"),7,4,.16)
+	CraftMesh.put(self,froth.mesh())
 
 	# Sunlit valley pebble & grass shore ahead of the lagoon!
 	var beach_mat := VisualPolish.make_terrain_mat(
@@ -427,11 +523,38 @@ func _build_lagoon_and_shore() -> void:
 
 	var meadow := MeshInstance3D.new()
 	var mdm := BoxMesh.new()
-	mdm.size = Vector3(84.0, 1.4, 48.0)
+	mdm.size = Vector3(376.,1.4,192.)
 	meadow.mesh = mdm
 	meadow.material_override = meadow_mat
-	meadow.position = Vector3(0.0, -0.55, base_z + 46.0)
+	meadow.position = Vector3(0.0, -0.55, base_z + 118.)
 	add_child(meadow)
+	# The player sees the whole basin from above during the final descent.
+	# Wrap the pool and meadow in contiguous, staggered mountain ridges.
+	var basin := CraftMesh.new()
+	var bank := [[],[],[],[],[],[]]
+	var field_rng := RandomNumberGenerator.new()
+	field_rng.seed = 34347
+	for i in range(63):
+		var a := i*TAU/63.
+		var v := Vector3(sin(a),0,cos(a))
+		var height := 9.+4.*sin(i*2.47)
+		if v.z < 0. and absf(v.x)<.48:
+			continue
+		var p := Vector3(0,0,base_z+13.)+v*(32.+5.*sin(i*1.7))
+		basin.lobe(p-Vector3.UP*3.,Vector3(9.,height,10.),Color("376354"),9,6,.177)
+		basin.lobe(p+v*18.,Vector3(21.,height*1.98,20.),Color("365462"),10,6,.18)
+		if absf(v.x)>.49:
+			var shore_pt := Vector3(0,.175,base_z+25.)+v*(18.42+sin(i*4.7)*.57)
+			basin.lobe(shore_pt,Vector3(.94,field_rng.randf_range(.417,1.57),1.18),Color("687972"),8,5,.18)
+	for j in range(62):
+		var angle := (j*2.4)
+		var p := Vector3(sin(angle),0,cos(angle))*field_rng.randf_range(7.,16.)+Vector3(0,.351,base_z+25.)
+		if absf(p.x)<4.:
+			continue
+		for k in range(7):
+			Woodland._place(bank,field_rng,[0,0,3,0,1,2,4][k],p+Vector3(sin(k*2.4),0,cos(k*2.4))*.62,field_rng.randf_range(.85,1.65))
+	CraftMesh.put(self,basin.mesh())
+	Woodland._scatter(self,bank,false)
 
 	# Shore sitting boulder (for Tier 4 sulking TA!) & decorative pebbles
 	shore_partner_pos = Vector3(0.0, 0.35, base_z + 17.5)
@@ -459,27 +582,7 @@ func _spawn_pine(pos: Vector3, sc: float) -> void:
 	t.position = pos
 	t.scale = Vector3.ONE * sc
 	add_child(t)
-	var trunk := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.18
-	tm.bottom_radius = 0.30
-	tm.height = 1.6
-	tm.radial_segments = 6
-	trunk.mesh = tm
-	trunk.material_override = _mat(Color(0.36, 0.24, 0.15), 0.92)
-	trunk.position = Vector3(0, 0.8, 0)
-	t.add_child(trunk)
-	for k in range(3):
-		var c := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.0
-		cm.bottom_radius = 1.35 - float(k) * 0.30
-		cm.height = 1.5
-		cm.radial_segments = 7
-		c.mesh = cm
-		c.material_override = _mat(Color(0.14 + float(k) * 0.04, 0.42 + float(k) * 0.06, 0.24), 0.86)
-		c.position = Vector3(0, 1.55 + float(k) * 0.90, 0)
-		t.add_child(c)
+	Woodland.tree(t,true,Color("317555"))
 
 
 func _populate_course() -> void:
@@ -870,8 +973,8 @@ func _build_pelican() -> void:
 	pelican_root.position = _slope_pos(0.0, 12.0, 4.5)
 	add_child(pelican_root)
 
-	var white_f := _mat(Color(0.97, 0.98, 0.99), 0.74)
-	var cream_f := _mat(Color(0.94, 0.92, 0.86), 0.80)
+	var white_f := _mat(Color(.832,.856,.854), .79)
+	var cream_f := _mat(Color(.819,.784,.699),.816)
 	var black_tip := _mat(Color(0.14, 0.16, 0.21), 0.76)
 	var orange_foot := _mat(Color(0.96, 0.56, 0.14), 0.52)
 	var eye_m := _mat(Color(0.08, 0.08, 0.10), 0.08)
@@ -905,23 +1008,36 @@ func _build_pelican() -> void:
 		tail.scale = Vector3(0.85, 1.0, 0.24)
 		pelican_root.add_child(tail)
 
-	# Smooth curved S-neck blending chest into head (overlapping sculpted spheres along curve)
-	for ncfg in [
-		[Vector3(0.0, 0.28, 0.88), Vector3(0.62, 0.62, 0.64)],
-		[Vector3(0.0, 0.58, 1.06), Vector3(0.50, 0.54, 0.52)],
-		[Vector3(0.0, 0.88, 1.24), Vector3(0.45, 0.50, 0.48)],
-	]:
-		var ns := MeshInstance3D.new()
-		var nsm := SphereMesh.new()
-		nsm.radius = 0.5
-		nsm.height = 1.0
-		nsm.radial_segments = 14
-		nsm.rings = 10
-		ns.mesh = nsm
-		ns.material_override = white_f
-		ns.position = ncfg[0]
-		ns.scale = ncfg[1] * 1.42
-		pelican_root.add_child(ns)
+	# Smooth sculpted S-neck swept tube blending chest into head (ZERO bead spheres!)
+	var neck_st := SurfaceTool.new()
+	neck_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var neck_pts: Array[Vector3] = [
+		Vector3(0.0, 0.14, 0.78),
+		Vector3(0.0, 0.42, 0.94),
+		Vector3(0.0, 0.76, 1.08),
+		Vector3(0.0, 1.06, 1.24),
+		Vector3(0.0, 1.20, 1.38),
+	]
+	var neck_rads := [0.56, 0.44, 0.36, 0.34, 0.38]
+	var n_rings: Array[Array] = []
+	for ni in range(neck_pts.size()):
+		var t_v: Vector3 = (neck_pts[min(ni + 1, neck_pts.size() - 1)] - neck_pts[max(ni - 1, 0)]).normalized()
+		var u_v: Vector3 = t_v.cross(Vector3.RIGHT).normalized()
+		var n_r: Array[Vector3] = []
+		for s in range(16):
+			var a := float(s) / 16.0 * TAU
+			n_r.append(neck_pts[ni] + (Vector3.RIGHT * cos(a) + u_v * sin(a)) * neck_rads[ni])
+		n_rings.append(n_r)
+	for i in range(n_rings.size() - 1):
+		for s in range(16):
+			var sn := (s + 1) % 16
+			neck_st.add_vertex(n_rings[i][s]); neck_st.add_vertex(n_rings[i + 1][s]); neck_st.add_vertex(n_rings[i + 1][sn])
+			neck_st.add_vertex(n_rings[i][s]); neck_st.add_vertex(n_rings[i + 1][sn]); neck_st.add_vertex(n_rings[i][sn])
+	neck_st.generate_normals()
+	var neck_mi := MeshInstance3D.new()
+	neck_mi.mesh = neck_st.commit()
+	neck_mi.material_override = white_f
+	pelican_root.add_child(neck_mi)
 
 	# Rounded head & soft swept back crest
 	var head := MeshInstance3D.new()
@@ -968,6 +1084,13 @@ func _build_pelican() -> void:
 		ey.material_override = eye_m
 		ey.position = Vector3(sv * 0.41, 1.25, 1.59)
 		pelican_root.add_child(ey)
+
+		var catch := MeshInstance3D.new()
+		var cm := SphereMesh.new()
+		cm.radius = 0.032; cm.height = 0.06
+		catch.mesh = cm; catch.material_override = _mat(Color(1.0, 1.0, 1.0), 0.12)
+		catch.position = Vector3(sv * 0.47, 1.29, 1.63)
+		pelican_root.add_child(catch)
 
 	# Sculpted organic upper beak + hinged bulging lower throat pouch!
 	_build_sculpted_upper_beak(pelican_root)
@@ -1023,7 +1146,23 @@ func _build_pelican() -> void:
 		w_tip.scale = Vector3(1.12, 0.11, 0.48)
 		wp.add_child(w_tip)
 
-	# Tucked rounded orange webbed feet
+		# Shingled flight feathers. Their curved trailing edges follow the
+		# same wing pivot as the existing flap and banking animation.
+		var fan := CraftMesh.new()
+		for i in range(15):
+			var u := i/14.
+			var base := Vector3(sv*(.21+u*1.96),.018,.39-.21*u)
+			var forward := Vector3(sv*(.18+.68*u),-.103,-1.36+.26*u)
+			var shade := Color("79939d") if i>10 else Color("b4c3c9")
+			fan.leaf(base,forward,.177,.055,shade.lightened(.038*(i%3)))
+			fan.leaf(base+Vector3.UP*.049,forward*.817,.191,.068,Color("e0e1d4").darkened(.092*u))
+		for i in range(8):
+			var u := i/7.
+			var base := Vector3(sv*(1.74+.44*u),.02,-.374+.71*u)
+			fan.leaf(base,Vector3(sv*(.96+u*1.14),-.12,-.85+.596*u),.152,.046,Color("253646").lightened(.068*(i%3)))
+		CraftMesh.put(wp,fan.mesh())
+
+	# Tucked webbed orange feet with 3 fanned toes
 	for side_v in [-1.0, 1.0]:
 		var sv: float = float(side_v)
 		var foot := MeshInstance3D.new()
@@ -1036,6 +1175,15 @@ func _build_pelican() -> void:
 		foot.rotation_degrees = Vector3(82.0, 0.0, 0.0)
 		foot.scale = Vector3(0.82, 1.0, 0.28)
 		pelican_root.add_child(foot)
+		for ti in [-1, 0, 1]:
+			var toe := MeshInstance3D.new()
+			var tm := SphereMesh.new()
+			tm.radius = 0.09; tm.height = 0.32; tm.radial_segments = 8; tm.rings = 5
+			toe.mesh = tm; toe.material_override = orange_foot
+			toe.position = Vector3(sv * 0.36 + float(ti) * 0.11, -0.82, -1.18)
+			toe.rotation_degrees = Vector3(82.0, float(ti) * 14.0, 0.0)
+			toe.scale = Vector3(0.75, 1.0, 0.26)
+			pelican_root.add_child(toe)
 
 
 func _build_player_and_shore_partner() -> void:
@@ -1139,9 +1287,9 @@ func _draw_waterfall_ruler() -> void:
 
 	var font := ruler_ctrl.get_theme_default_font()
 	if font:
-		ruler_ctrl.draw_string(font, Vector2(2, top_y + 4), "崖顶", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.86, 0.94, 0.96, 0.88))
-		ruler_ctrl.draw_string(font, Vector2(2, top_y + span * 0.32 + 4), "云雾", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.86, 0.94, 0.96, 0.80))
-		ruler_ctrl.draw_string(font, Vector2(2, bot_y + 4), "碧潭", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.54, 0.96, 0.88, 0.92))
+		for rz in [[top_y + 4, "崖顶", Color(0.86, 0.94, 0.96, 0.95)], [top_y + span * 0.32 + 4, "云雾", Color(0.86, 0.94, 0.96, 0.92)], [bot_y + 4, "碧潭", Color(0.54, 0.96, 0.88, 0.96)]]:
+			ruler_ctrl.draw_string_outline(font, Vector2(2, float(rz[0])), str(rz[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0.02, 0.06, 0.09, 0.92))
+			ruler_ctrl.draw_string(font, Vector2(2, float(rz[0])), str(rz[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, rz[2])
 
 
 func _refresh_hud() -> void:
@@ -1210,6 +1358,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if phase == "intro" and (event.keycode == KEY_SPACE or event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER):
 			_begin_chase()
 			return
+		if event.keycode == KEY_R:
+			SoundFX.stop_waterfall_ambient()
+			restart_level.emit()
+			return
 		if event.keycode == KEY_M:
 			SoundFX.toggle_mute()
 			return
@@ -1277,7 +1429,7 @@ func _process(delta: float) -> void:
 	if toast_timer > 0.0:
 		toast_timer -= dt
 		if toast_timer <= 0.0 and toast_panel:
-			toast_panel.visible = false
+			GameUI.animate_toast_out(toast_panel)
 
 	# Animate waterfall foam streaks
 	for fs in foam_streaks:
@@ -1447,10 +1599,16 @@ func _update_chase(dt: float, t: float) -> void:
 
 	var grav := 23.0 if v_lift > 0.0 else 38.0
 	v_lift -= grav * dt
+	prev_lift = lift
 	lift += v_lift * dt
 	if lift < 0.45:
+		if prev_lift > 0.72:
+			GameJuice.spawn_splash(self, _slope_pos(px, ps, 0.25), Color(0.78, 0.97, 1.0), 8, 0.65, false)
+			SoundFX.play("swim_stroke", -10.5, randf_range(0.95, 1.12))
+			player_root.scale = Vector3(1.14, 0.86, 1.12)
 		lift = 0.45
 		v_lift = 0.0
+	player_root.scale = player_root.scale.lerp(Vector3.ONE, minf(1.0, dt * 11.0))
 
 	# 3. Position & animate player belly-down prone sliding head-first along the 65-deg waterfall slope!
 	player_root.position = _slope_pos(px, ps, lift)
@@ -1462,8 +1620,8 @@ func _update_chase(dt: float, t: float) -> void:
 	var prog := clampf(ps / TOTAL_DROP, 0.0, 1.0)
 	sky_mat.sky_top_color = Color(0.11, 0.28, 0.42).lerp(Color(0.20, 0.56, 0.88), prog)
 	sky_mat.sky_horizon_color = Color(0.45, 0.72, 0.78).lerp(Color(0.78, 0.92, 0.98), prog)
-	sun_light.light_energy = lerpf(1.05, 1.38, prog)
-	world_env.environment.fog_density = lerpf(0.0055, 0.0022, prog)
+	sun_light.light_energy = lerpf(.734, .947, prog)
+	world_env.environment.fog_density = lerpf(.017,.019,prog)
 	SoundFX.set_waterfall_intensity(clampf((vs - 6.0) / 14.0, 0.15, 1.0))
 
 	# 5. Update Giant Pelican flight & spit-out at shore!

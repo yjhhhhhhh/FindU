@@ -71,14 +71,14 @@ func _build_one_wing(side: float, fore_mat: Material, hind_mat: Material, inner_
 	fore.material_override = fore_mat
 	pivot.add_child(fore)
 
-	# Luminous inner teardrop gradient patch on forewing (top & underside)
+	# Luminous inner teardrop gradient patch sitting cleanly above forewing camber
 	var inner_pts: Array[Vector3] = [
-		Vector3(side * 0.09, 0.015, 0.07),
-		Vector3(side * 0.20, 0.032, 0.21),
-		Vector3(side * 0.34, 0.042, 0.24),
-		Vector3(side * 0.40, 0.035, 0.15),
-		Vector3(side * 0.32, 0.020, 0.05),
-		Vector3(side * 0.17, 0.012, 0.01),
+		Vector3(side * 0.09, 0.023, 0.07),
+		Vector3(side * 0.20, 0.040, 0.21),
+		Vector3(side * 0.34, 0.050, 0.24),
+		Vector3(side * 0.40, 0.043, 0.15),
+		Vector3(side * 0.32, 0.028, 0.05),
+		Vector3(side * 0.17, 0.020, 0.01),
 	]
 	var inner := MeshInstance3D.new()
 	inner.mesh = _make_wing_polygon(inner_pts)
@@ -87,11 +87,11 @@ func _build_one_wing(side: float, fore_mat: Material, hind_mat: Material, inner_
 
 	# Delicate dark plum wingtip trim
 	var trim_pts: Array[Vector3] = [
-		Vector3(side * 0.38, 0.042, 0.32),
-		Vector3(side * 0.47, 0.048, 0.33),
-		Vector3(side * 0.53, 0.040, 0.24),
-		Vector3(side * 0.51, 0.024, 0.15),
-		Vector3(side * 0.44, 0.030, 0.22),
+		Vector3(side * 0.38, 0.049, 0.32),
+		Vector3(side * 0.47, 0.055, 0.33),
+		Vector3(side * 0.53, 0.047, 0.24),
+		Vector3(side * 0.51, 0.031, 0.15),
+		Vector3(side * 0.44, 0.037, 0.22),
 	]
 	var trim := MeshInstance3D.new()
 	trim.mesh = _make_wing_polygon(trim_pts)
@@ -114,11 +114,11 @@ func _build_one_wing(side: float, fore_mat: Material, hind_mat: Material, inner_
 	hind.material_override = hind_mat
 	pivot.add_child(hind)
 
-	# Cute pearl-white accent spots on wings
+	# Cute flat pearl-white accent markings sitting flush on upper wing surface (zero underside poke-through!)
 	for spot_cfg in [
-		[Vector3(side * 0.44, 0.044, 0.24), Vector3(0.055, 0.018, 0.045)],
-		[Vector3(side * 0.45, 0.032, 0.14), Vector3(0.038, 0.016, 0.034)],
-		[Vector3(side * 0.22, 0.012, -0.18), Vector3(0.068, 0.016, 0.075)],
+		[Vector3(side * 0.44, 0.056, 0.24), Vector3(0.052, 0.008, 0.042)],
+		[Vector3(side * 0.45, 0.044, 0.14), Vector3(0.036, 0.008, 0.032)],
+		[Vector3(side * 0.22, 0.021, -0.18), Vector3(0.064, 0.008, 0.070)],
 	]:
 		var sp := MeshInstance3D.new()
 		var sm := SphereMesh.new()
@@ -189,29 +189,45 @@ func _build() -> void:
 		ab.scale = seg[1]
 		body_pivot.add_child(ab)
 
-	# Two gracefully curved antennae with glowing golden tips
+	# Two gracefully S-curved swept antennae with glowing golden club tips!
 	for side in [-1.0, 1.0]:
-		var ant := Node3D.new()
-		ant.position = Vector3(side * 0.026, 0.055, 0.175)
-		ant.rotation_degrees = Vector3(26, side * 24, -side * 16)
-		body_pivot.add_child(ant)
-
-		var stem := MeshInstance3D.new()
-		var stm := CylinderMesh.new()
-		stm.top_radius = 0.007; stm.bottom_radius = 0.010; stm.height = 0.18; stm.radial_segments = 6
-		stem.mesh = stm
-		stem.material_override = body_mat
-		stem.position = Vector3(0, 0.085, 0.02)
-		stem.rotation_degrees = Vector3(24, 0, 0)
-		ant.add_child(stem)
+		var ant_st := SurfaceTool.new()
+		ant_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var pts: Array[Vector3] = [
+			Vector3(side * 0.022, 0.045, 0.165),
+			Vector3(side * 0.042, 0.115, 0.205),
+			Vector3(side * 0.078, 0.175, 0.255),
+			Vector3(side * 0.112, 0.210, 0.310),
+		]
+		var rads := [0.009, 0.007, 0.006, 0.005]
+		var rings: Array[Array] = []
+		for pi in range(pts.size()):
+			var t_v: Vector3 = (pts[min(pi + 1, pts.size() - 1)] - pts[max(pi - 1, 0)]).normalized()
+			var u_v: Vector3 = t_v.cross(Vector3.UP).normalized()
+			var v_v: Vector3 = t_v.cross(u_v).normalized()
+			var ring: Array[Vector3] = []
+			for s in range(6):
+				var a := float(s) / 6.0 * TAU
+				ring.append(pts[pi] + (u_v * cos(a) + v_v * sin(a)) * rads[pi])
+			rings.append(ring)
+		for ri in range(rings.size() - 1):
+			for s in range(6):
+				var sn := (s + 1) % 6
+				ant_st.add_vertex(rings[ri][s]); ant_st.add_vertex(rings[ri + 1][s]); ant_st.add_vertex(rings[ri + 1][sn])
+				ant_st.add_vertex(rings[ri][s]); ant_st.add_vertex(rings[ri + 1][sn]); ant_st.add_vertex(rings[ri][sn])
+		ant_st.generate_normals()
+		var ant_mi := MeshInstance3D.new()
+		ant_mi.mesh = ant_st.commit()
+		ant_mi.material_override = body_mat
+		body_pivot.add_child(ant_mi)
 
 		var tip := MeshInstance3D.new()
 		var tpm := SphereMesh.new()
-		tpm.radius = 0.019; tpm.height = 0.038; tpm.radial_segments = 8; tpm.rings = 6
+		tpm.radius = 0.021; tpm.height = 0.042; tpm.radial_segments = 8; tpm.rings = 6
 		tip.mesh = tpm
 		tip.material_override = ant_tip_mat
-		tip.position = Vector3(0, 0.17, 0.06)
-		ant.add_child(tip)
+		tip.position = pts[pts.size() - 1]
+		body_pivot.add_child(tip)
 
 	# Left & Right organic sculpted wings
 	wing_l = _build_one_wing(-1.0, fore_mat, hind_mat, inner_mat, dot_mat, trim_mat)

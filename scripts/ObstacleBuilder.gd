@@ -77,9 +77,7 @@ static func _swept_vine(parent: Node3D, points: Array[Vector3], r_start: float, 
 
 static func _box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
-	mi.mesh = bm
+	mi.mesh = CraftMesh.rounded(sz,.024)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
@@ -135,31 +133,156 @@ static func _add_post_lantern(parent: Node3D, pos: Vector3, iron_mat: Material, 
 	holder.position = pos
 	parent.add_child(holder)
 	_box(holder, Vector3(0, 0.03, 0), Vector3(0.28, 0.06, 0.28), iron_mat)
-	var glass_mat := _std_mat(glow_col.lightened(0.25), 0.18, 0.0, glow_col, 1.85)
+	var glass_mat := _std_mat(glow_col.lightened(0.25), 0.16, 0.0, glow_col, 1.95)
 	_box(holder, Vector3(0, 0.19, 0), Vector3(0.19, 0.24, 0.19), glass_mat)
-	_cyl(holder, Vector3(0, 0.37, 0), 0.02, 0.18, 0.13, iron_mat, 4, Vector3(0, 45, 0))
+	# Corner iron cage ribs & top hanging finial ring
+	for cx in [-0.098, 0.098]:
+		for cz in [-0.098, 0.098]:
+			_box(holder, Vector3(cx, 0.19, cz), Vector3(0.026, 0.25, 0.026), iron_mat)
+	_cyl(holder, Vector3(0, 0.37, 0), 0.02, 0.19, 0.13, iron_mat, 4, Vector3(0, 45, 0))
+	_sphere(holder, Vector3(0, 0.45, 0), Vector3(0.055, 0.055, 0.055), iron_mat, 8, 6)
 	var omni := OmniLight3D.new()
 	omni.light_color = glow_col
-	omni.light_energy = 0.85
-	omni.omni_range = 4.2
+	omni.light_energy = 0.92
+	omni.omni_range = 4.5
 	omni.position = Vector3(0, 0.22, 0)
 	holder.add_child(omni)
+
+
+static func build_glowing_mushroom(parent: Node, pos: Vector3, glow_col: Color) -> Dictionary:
+	## Sculpted fairytale bell-cap glowing mushroom with flared stalk, pleated gill collar & spots!
+	var m := Node3D.new()
+	m.position = pos
+	m.rotation.y = fmod(absf(pos.x * 1.7 + pos.z * 2.3), TAU)
+
+	# 1. Bulbous tapered stalk (SurfaceTool 12-sided loft)
+	var st_s := SurfaceTool.new()
+	st_s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var s_prof := [[0.0, 0.25], [0.16, 0.22], [0.42, 0.16], [0.68, 0.14]]
+	var s_rings: Array[Array] = []
+	for p in s_prof:
+		var r_a: Array[Vector3] = []
+		for s in range(12):
+			var a := float(s) / 12.0 * TAU
+			r_a.append(Vector3(cos(a) * float(p[1]), float(p[0]), sin(a) * float(p[1])))
+		s_rings.append(r_a)
+	for i in range(s_rings.size() - 1):
+		for s in range(12):
+			var sn := (s + 1) % 12
+			st_s.add_vertex(s_rings[i][s]); st_s.add_vertex(s_rings[i][sn]); st_s.add_vertex(s_rings[i + 1][sn])
+			st_s.add_vertex(s_rings[i][s]); st_s.add_vertex(s_rings[i + 1][sn]); st_s.add_vertex(s_rings[i + 1][s])
+	st_s.generate_normals()
+	var stem := MeshInstance3D.new()
+	stem.mesh = st_s.commit()
+	stem.material_override = _std_mat(Color(0.95, 0.90, 0.80), 0.78)
+	m.add_child(stem)
+
+	# 2. Delicate creamy gill-skirt ring under cap rim
+	var gill := _cyl(m, Vector3(0, 0.56, 0), 0.22, 0.56, 0.12, _std_mat(Color(0.92, 0.84, 0.72), 0.84), 14)
+	gill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# 3. Bell-flared velvety mushroom cap
+	var st_c := SurfaceTool.new()
+	st_c.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c_prof := [[0.54, 0.68], [0.64, 0.62], [0.78, 0.48], [0.90, 0.28], [0.96, 0.04], [0.964, 0.0]]
+	var c_rings: Array[Array] = []
+	for pi in range(c_prof.size()):
+		var r_a: Array[Vector3] = []
+		var rr := float(c_prof[pi][1])
+		var yy := float(c_prof[pi][0])
+		for s in range(16):
+			var a := float(s) / 16.0 * TAU
+			var ripple := 1.0 + (0.045 * sin(a * 5.0) if pi <= 1 else 0.0)
+			r_a.append(Vector3(cos(a) * rr * ripple, yy, sin(a) * rr * ripple))
+		c_rings.append(r_a)
+	for i in range(c_rings.size() - 1):
+		for s in range(16):
+			var sn := (s + 1) % 16
+			st_c.add_vertex(c_rings[i][s]); st_c.add_vertex(c_rings[i][sn]); st_c.add_vertex(c_rings[i + 1][sn])
+			st_c.add_vertex(c_rings[i][s]); st_c.add_vertex(c_rings[i + 1][sn]); st_c.add_vertex(c_rings[i + 1][s])
+	st_c.generate_normals()
+	var cap := MeshInstance3D.new()
+	cap.mesh = st_c.commit()
+	var cap_mat := _std_mat(Color(0.70, 0.46, 0.84), 0.68)
+	cap_mat.emission_enabled = true
+	cap_mat.emission = Color.BLACK
+	cap_mat.emission_energy_multiplier = 0.0
+	cap.material_override = cap_mat
+	m.add_child(cap)
+
+	# Follow the cap profile, including its slope, so the spots stay visible.
+	var spot_mat := _std_mat(Color("fff2d1"),.55,0.,glow_col,.21)
+	for si in range(10):
+		var a := float(si)*2.39996
+		var rr := [.24,.445,.41,.475,.22][si%5] as float
+		var sy := .906+(.28-rr)*(.32 if rr<.28 else .60)
+		var size := .157 if si%4==0 else .086 if si%3==0 else .122
+		var sp := _sphere(m,Vector3(cos(a)*rr,sy,sin(a)*rr),Vector3(size,.034,size),spot_mat,10,5)
+		sp.quaternion = Quaternion(Vector3.UP,Vector3(cos(a)*.53,1.,sin(a)*.53).normalized())
+	_sphere(m,Vector3(0,.958,0),Vector3(.18,.044,.18),spot_mat)
+	var pleats := CraftMesh.new()
+	for j in range(24):
+		var a := j*TAU/24.
+		var v := Vector3(cos(a),0,sin(a))
+		pleats.tube(v*.145+Vector3.UP*.42,v*.65+Vector3.UP*.54,.021,.038,Color("ffdda4"),5)
+	CraftMesh.put(m,pleats.mesh())
+
+	var light := OmniLight3D.new()
+	light.light_color = glow_col
+	light.light_energy = 0.2
+	light.omni_range = 4.4
+	light.position = Vector3(0, 0.95, 0)
+	m.add_child(light)
+
+	parent.add_child(m)
+	return {"root": m, "mat": cap_mat, "light": light}
 
 
 # ---------------------------------------------------------------------------
 # 1. LEVEL 1: Broken Cedar Footbridge + Living Blossom Vine Archway
 # ---------------------------------------------------------------------------
+static func dress_bridge(bridge: Node3D, rotate: bool) -> void:
+	var rig := Node3D.new()
+	if rotate:
+		rig.rotation.y = PI*.5
+	bridge.add_child(rig)
+	var b := CraftMesh.new()
+	var bronze := _std_mat(Color("ac7f47"),.42,.48)
+	var ink := _std_mat(Color("3a3731"),.38,.52)
+	var offset := 1.6 if rotate else 1.7
+	for side in [-1.,1.]:
+		for d in [-1.,1.]:
+			var p := Vector3(d*offset,0,side*1.8)
+			for h in [.26,.72,.974]:
+				CraftMesh.block(rig,p+Vector3.UP*h,Vector3(.261,.078,.26),ink,.012)
+				CraftMesh.block(rig,p+Vector3.UP*(h+.037),Vector3(.264,.014,.264),bronze)
+			_add_post_lantern(rig,p+Vector3.UP*1.024,ink,Color("ffd080"))
+			for i in range(4):
+				b.lobe(p+Vector3(-.128*d,.17,-side*(.34+i*.387)),Vector3(.04,.022,.04),Color("573529"))
+		for i in range(18):
+			var t := i/18.
+			var u := (i+1)/18.
+			var p := Vector3(lerpf(-offset,offset,t),.75-.284*sin(t*PI),side*1.79)
+			var q := Vector3(lerpf(-offset,offset,u),.75-.284*sin(u*PI),side*1.79)
+			b.tube(p,q,.029,.029,Color("725435"),6)
+			b.leaf(p,Vector3(.135,-.14,.095*side),.086,.085,Color("74a05b"))
+			if i%3==1:
+				b.lobe(p+Vector3(0,-.074,side*.05),Vector3(.086,.085,.088),Color("eab1cc"),7,4)
+	CraftMesh.put(rig,b.mesh())
+
+
 static func build_level1_broken_bridge_vine(parent: Node, bridge_pos: Vector3) -> Dictionary:
 	var root := Node3D.new()
 	root.position = bridge_pos
 	parent.add_child(root)
 
-	var wood_mat := VisualPolish.make_organic_mat(Color(0.68, 0.46, 0.25), 2.2, 0.76, 0.94)
-	var dark_wood := VisualPolish.make_organic_mat(Color(0.42, 0.26, 0.14), 2.4, 0.80, 0.96)
+	var wood_mat := VisualPolish.make_wood_mat(Color(0.68, 0.46, 0.25), Vector2(1.0, 4.5), 0.68, 0.88)
+	var dark_wood := VisualPolish.make_wood_mat(Color(0.42, 0.26, 0.14), Vector2(1.0, 4.2), 0.72, 0.92)
 	var vine_mat := VisualPolish.make_organic_mat(Color(0.18, 0.54, 0.26), 2.6, 0.65, 0.90)
 	var leaf_mat := _std_mat(Color(0.32, 0.78, 0.42), 0.55, 0.0, Color(0.20, 0.62, 0.32), 0.22)
 	var bud_pink := _std_mat(Color(1.0, 0.58, 0.78), 0.30, 0.0, Color(1.0, 0.48, 0.72), 1.15)
 	var bud_cyan := _std_mat(Color(0.45, 0.98, 0.84), 0.28, 0.0, Color(0.35, 0.92, 0.78), 1.10)
+	var stamen_gold := _std_mat(Color(1.0, 0.90, 0.42), 0.25, 0.0, Color(1.0, 0.82, 0.32), 1.35)
 
 	# 3 Broken/Sunken Middle Planks resting tilted down in the shallow stream!
 	var plank_targets := [
@@ -199,12 +322,19 @@ static func build_level1_broken_bridge_vine(parent: Node, bridge_pos: Vector3) -
 			pts.append(Vector3(xx, yy, zz))
 		_swept_vine(vine_barrier, pts, 0.068, 0.048, vine_mat, 8)
 
-		# Glowing flower blossoms & leaves along each vine
+		# 5-petal glowing blossom flowerheads & pointed leaves along each vine
 		for b_u in [0.22, 0.50, 0.78]:
 			var bz := lerpf(-1.5, 1.5, b_u) + float(v_idx - 1) * 0.15
 			var by := base_y + sin(b_u * TAU + float(v_idx) * 1.4) * 0.16
-			_sphere(vine_barrier, Vector3(0.06, by, bz), Vector3(0.16, 0.16, 0.16), bud_pink if (v_idx + int(b_u * 10)) % 2 == 0 else bud_cyan)
-			_sphere(vine_barrier, Vector3(-0.04, by + 0.07, bz + 0.10), Vector3(0.08, 0.18, 0.12), leaf_mat)
+			var pmat := bud_pink if (v_idx + int(b_u * 10)) % 2 == 0 else bud_cyan
+			var fl := Node3D.new()
+			fl.position = Vector3(0.06, by, bz)
+			vine_barrier.add_child(fl)
+			for pi in range(5):
+				var pa := float(pi) / 5.0 * TAU + float(v_idx) * 0.4
+				_sphere(fl, Vector3(0.02, cos(pa) * 0.068, sin(pa) * 0.068), Vector3(0.036, 0.088, 0.072), pmat, 8, 5)
+			_sphere(fl, Vector3(0.04, 0, 0), Vector3(0.055, 0.055, 0.055), stamen_gold, 8, 5)
+			_cyl(vine_barrier, Vector3(-0.04, by + 0.07, bz + 0.10), 0.0, 0.065, 0.16, leaf_mat, 5, Vector3(18, 0, -24))
 
 	var col := _add_static_box(parent, bridge_pos, Vector3(2.2, 2.5, 3.8))
 	return {
@@ -320,6 +450,18 @@ static func build_level2_moat_drawbridge(parent: Node, bridge_pos: Vector3) -> D
 	for i in range(3):
 		_box(leaf_pivot, Vector3(0.0, local_ys[i], local_zs[i]), Vector3(3.76, 0.09, 0.68), wood_mat)
 
+	var hinge := CraftMesh.new()
+	for d in [-1.,1.]:
+		_box(leaf_pivot,Vector3(1.37*d,-.061,1.105),Vector3(.142,.063,2.22),iron_mat)
+		for k in range(6):
+			hinge.lobe(Vector3(d*1.37,-.101,.174+.374*k),Vector3(.053,.029,.053),Color("c59153"))
+		_box(leaf_pivot,Vector3(d*.68,-.064,1.123),Vector3(.109,.061,2.41),post_mat,Vector3(0,33*d,0))
+	for j in range(16):
+		var a := TAU*j/16.
+		var a2 := TAU*(j+1)/16.
+		var p := Vector3(0,-.11,1.09)
+		hinge.tube(p+Vector3(cos(a),0,sin(a))*.319,p+Vector3(cos(a2),0,sin(a2))*.319,.035,.035,Color("e9bd6a"))
+	CraftMesh.put(leaf_pivot,hinge.mesh())
 	# Glowing Violet Rune-Vine Chains tethering the raised span to the bollards
 	var vine_tethers := Node3D.new()
 	root.add_child(vine_tethers)
@@ -346,7 +488,7 @@ static func build_level2_moat_drawbridge(parent: Node, bridge_pos: Vector3) -> D
 
 
 # ---------------------------------------------------------------------------
-# 4. LEVEL 3 GATE 1 (East): Cedar Split-Rail Pasture Fence + Double Ranch Gate
+# 4. LEVEL 3 GATE 1 (East): Cedar fence with a swept copper lintel
 # ---------------------------------------------------------------------------
 static func build_level3_ranch_fence_gate(parent: Node, gate_pos: Vector3) -> Dictionary:
 	var root := Node3D.new()
@@ -356,13 +498,8 @@ static func build_level3_ranch_fence_gate(parent: Node, gate_pos: Vector3) -> Di
 	var cedar := VisualPolish.make_organic_mat(Color(0.62, 0.38, 0.20), 2.2, 0.76, 0.94)
 	var dark_log := VisualPolish.make_organic_mat(Color(0.38, 0.22, 0.13), 2.4, 0.80, 0.96)
 	var stone_mat := VisualPolish.make_organic_mat(Color(0.42, 0.38, 0.40), 2.2, 0.78, 0.98)
-	var iron_mat := _std_mat(Color(0.18, 0.18, 0.22), 0.40, 0.72)
-	var maple_glow := _std_mat(Color(1.0, 0.56, 0.20), 0.28, 0.0, Color(1.0, 0.46, 0.14), 1.35)
-
-	# Permanent Left & Right Split-Rail Cedar Fences flanking the 4.7m central road!
 	for side_v in [-1.0, 1.0]:
 		var side: float = float(side_v)
-		var x_inner: float = side * 2.38
 		var x_mid: float = side * 4.15
 		var x_outer: float = side * 5.85
 		for px_v in [x_mid, x_outer]:
@@ -376,67 +513,10 @@ static func build_level3_ranch_fence_gate(parent: Node, gate_pos: Vector3) -> Di
 		# Permanent collider for the flanking fence wing (leaves clean 4.76m road opening!)
 		_add_static_box(parent, gate_pos + Vector3(side * 4.20, 0, 0), Vector3(3.65, 2.5, 1.4))
 
-		# Main Stone-Base Cedar Gate Pillar + Warm Autumn Lantern sitting atop overhead beam
-		_box(root, Vector3(x_inner, 0.32, 0), Vector3(0.56, 0.64, 0.56), stone_mat)
-		_cyl(root, Vector3(x_inner, 1.48, 0), 0.16, 0.19, 1.85, dark_log, 8)
-		_add_post_lantern(root, Vector3(x_inner, 2.74, 0), iron_mat, Color(1.0, 0.68, 0.28))
-
-	# Overhead Torii-inspired Rustic Cedar Arch Lintel
-	_box(root, Vector3(0, 2.46, 0), Vector3(5.45, 0.18, 0.26), dark_log)
-	_box(root, Vector3(0, 2.64, 0), Vector3(5.85, 0.14, 0.36), cedar)
-
-	# Two Hinged Cross-Braced Timber Ranch Gate Leaves (each 2.25m wide)
-	var doors: Array[Node3D] = []
-	for side_v in [-1.0, 1.0]:
-		var side: float = float(side_v)
-		var hinge := Node3D.new()
-		hinge.position = Vector3(side * 2.26, 0.0, 0.0)
-		root.add_child(hinge)
-		doors.append(hinge)
-		var dir_in: float = -side
-		# Outer frame stiles & rails
-		_box(hinge, Vector3(dir_in * 0.08, 0.92, 0), Vector3(0.12, 1.48, 0.10), dark_log)
-		_box(hinge, Vector3(dir_in * 2.16, 0.92, 0), Vector3(0.12, 1.48, 0.10), dark_log)
-		for ry_v in [0.28, 0.92, 1.56]:
-			var ry: float = float(ry_v)
-			_box(hinge, Vector3(dir_in * 1.12, ry, 0), Vector3(2.16, 0.11, 0.09), cedar)
-		# X-brace slats + vertical pickets
-		_box(hinge, Vector3(dir_in * 1.12, 0.92, 0.02), Vector3(2.38, 0.09, 0.06), cedar, Vector3(0, 0, dir_in * 29.0))
-		for pk_v in [0.56, 1.12, 1.68]:
-			var pk: float = float(pk_v)
-			_box(hinge, Vector3(dir_in * pk, 0.92, -0.02), Vector3(0.10, 1.32, 0.05), cedar)
-
-	# Glowing Autumn Maple-Vine Wreath Latch at center (botanical vine ring + maple leaf clusters!)
-	var seal := Node3D.new()
-	seal.position = Vector3(0, 0.96, 0.08)
-	root.add_child(seal)
-	var wreath := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.25
-	tm.outer_radius = 0.33
-	wreath.mesh = tm
-	wreath.material_override = dark_log
-	wreath.rotation_degrees = Vector3(90, 0, 0)
-	seal.add_child(wreath)
-	var leaf_red := _std_mat(Color(0.92, 0.30, 0.16), 0.48, 0.0, Color(0.85, 0.24, 0.10), 0.45)
-	for li in range(8):
-		var a := float(li) / 8.0 * TAU
-		_sphere(seal, Vector3(cos(a) * 0.29, sin(a) * 0.29, 0.04), Vector3(0.16, 0.12, 0.10), maple_glow if li % 2 == 0 else leaf_red, 8, 6)
-
-	var col := _add_static_box(parent, gate_pos, Vector3(4.8, 2.5, 1.5))
-	return {
-		"kind": "double_doors_z",
-		"root": root,
-		"door_l": doors[0],
-		"door_r": doors[1],
-		"vine_seal": seal,
-		"collider": col,
-	}
+	return _build_fire_gate(parent, root, gate_pos, false)
 
 
-# ---------------------------------------------------------------------------
-# 5. LEVEL 3 GATE 2 (West): Stone & Wrought-Iron Park Archway + Crimson Vines
-# ---------------------------------------------------------------------------
+# The west gate echoes the arched iron fence.
 static func build_level3_iron_arch_gate(parent: Node, gate_pos: Vector3) -> Dictionary:
 	var root := Node3D.new()
 	root.position = gate_pos
@@ -445,9 +525,6 @@ static func build_level3_iron_arch_gate(parent: Node, gate_pos: Vector3) -> Dict
 	var stone_mat := VisualPolish.make_organic_mat(Color(0.48, 0.44, 0.46), 2.2, 0.76, 0.96)
 	var iron_mat := _std_mat(Color(0.15, 0.16, 0.20), 0.34, 0.78)
 	var brass_mat := _std_mat(Color(0.92, 0.74, 0.34), 0.26, 0.82, Color(0.88, 0.66, 0.24), 0.28)
-	var crimson_vine := _std_mat(Color(0.92, 0.26, 0.34), 0.35, 0.0, Color(0.88, 0.20, 0.28), 1.15)
-
-	# Flanking Low Stone Plinth + Wrought-Iron Spear Fence Wings
 	for side_v in [-1.0, 1.0]:
 		var side: float = float(side_v)
 		_box(root, Vector3(side * 4.18, 0.24, 0), Vector3(3.55, 0.48, 0.42), stone_mat)
@@ -459,53 +536,106 @@ static func build_level3_iron_arch_gate(parent: Node, gate_pos: Vector3) -> Dict
 			_cyl(root, Vector3(fx, 1.48, 0), 0.0, 0.055, 0.14, brass_mat, 4, Vector3(0, 45, 0))
 		_add_static_box(parent, gate_pos + Vector3(side * 4.20, 0, 0), Vector3(3.65, 2.5, 1.4))
 
-		# Carved Stone Park Gate Pillars + Warm Rose-Gold Park Globe Lamps
-		var px: float = side * 2.38
-		_box(root, Vector3(px, 1.02, 0), Vector3(0.62, 2.04, 0.62), stone_mat)
-		_box(root, Vector3(px, 2.10, 0), Vector3(0.74, 0.14, 0.74), stone_mat)
-		_sphere(root, Vector3(px, 2.38, 0), Vector3(0.42, 0.42, 0.42), _std_mat(Color(1.0, 0.86, 0.66), 0.15, 0.0, Color(1.0, 0.76, 0.52), 1.75))
+	return _build_fire_gate(parent, root, gate_pos, true)
 
-	# Curved Wrought-Iron Park Archway overhead
-	var arch_pts: Array[Vector3] = []
-	for k in range(11):
-		var u := float(k) / 10.0
-		arch_pts.append(Vector3(lerpf(-2.38, 2.38, u), 2.08 + sin(u * PI) * 0.78, 0.0))
-	_swept_vine(root, arch_pts, 0.065, 0.065, iron_mat, 8)
 
-	# Two Hinged Wrought-Iron & Brass Filigree Park Doors
+static func _flame_cluster(parent: Node3D, base: Vector3, size: float, flame: Material, mesh: ArrayMesh) -> void:
+	for i in 5:
+		var a := TAU * i / 4.0
+		var offset := Vector3.ZERO if i == 4 else Vector3(cos(a),0,sin(a)) * .154
+		var wisp := CraftMesh.put(parent, mesh, base + offset*size, flame)
+		wisp.scale = Vector3.ONE * size * (1.0 if i == 4 else .48 + .09 * (i%3))
+		wisp.rotation.z = -offset.x * 1.86
+		wisp.rotation.x = offset.z * 1.86
+		wisp.extra_cull_margin = .32
+		wisp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func _build_fire_gate(parent: Node, root: Node3D, gate_pos: Vector3, arched: bool) -> Dictionary:
+	var iron := _std_mat(Color("322632"), .42, .62)
+	var bronze := _std_mat(Color("ce7a36"), .32, .72, Color("9d360c"), .22)
+	var stone := VisualPolish.make_organic_mat(Color("56424a"), 3.1, .72, .91)
+	var wood := VisualPolish.make_organic_mat(Color("823126") if not arched else Color("4f2938"), 2.7, .61, .95)
+	var hot := _std_mat(Color("ffe694"), .32, .17, Color("ff6212"), 1.3)
+	var flame := ShaderMaterial.new()
+	flame.shader = preload("res://assets/shaders/maple_flame.gdshader")
+	var fire_mesh := HomeFurniture3D.lathed_mesh([Vector2(.08,0),Vector2(.18,.09),Vector2(.22,.24),Vector2(.205,.39),Vector2(.158,.53),Vector2(.11,.62),Vector2(.081,.73),Vector2(.048,.84),Vector2(.024,.93),Vector2(.002,1)], 12)
 	var doors: Array[Node3D] = []
-	for side_v in [-1.0, 1.0]:
-		var side: float = float(side_v)
+	var trim := CraftMesh.new()
+	for s in [-1.0, 1.0]:
+		var side: float = s
+		var x := side * 2.43
+		for j in 5:
+			CraftMesh.block(root, Vector3(x, .262+j*.495, 0), Vector3(.628,.488,.668), stone, .049)
+		for y in [.18, .44, 2.16, 2.42]:
+			var wide: bool = y == .18 or y == 2.42
+			CraftMesh.block(root, Vector3(x, y, 0), Vector3(.86,.26,.84) if wide else Vector3(.706,.077,.724), iron if wide else bronze)
+		for front in [-1.0, 1.0]:
+			var at := Vector3(x, 1.31, .34*front)
+			trim.tube(at-Vector3.UP*.79, at+Vector3.UP*.79,.068,.068,Color("8d4929"), 6)
+			CraftMesh.block(root, at, Vector3(.055,1.3,.06), hot,.012)
+			CraftMesh.block(root, at+Vector3(0,0,front*.045),Vector3(.25,.25,.075),bronze).rotation.z=PI*.25
+		_cyl(root, Vector3(x,2.65,0), .399, .24, .24, bronze, 10)
+		_cyl(root, Vector3(x,2.755,0), .423, .42, .081, iron, 10)
+		_flame_cluster(root, Vector3(x,2.78,0), 1.18, flame, fire_mesh)
+		var torch := OmniLight3D.new()
+		torch.position = Vector3(x,2.98,.28)
+		torch.light_color = Color("ff883c")
+		torch.light_energy = 1.69
+		torch.omni_range = 4.25
+		root.add_child(torch)
 		var hinge := Node3D.new()
-		hinge.position = Vector3(side * 2.24, 0.0, 0.0)
+		hinge.position.x = side * 2.20
 		root.add_child(hinge)
 		doors.append(hinge)
-		var dir_in: float = -side
-		_box(hinge, Vector3(dir_in * 1.10, 0.24, 0), Vector3(2.18, 0.07, 0.07), iron_mat)
-		_box(hinge, Vector3(dir_in * 1.10, 0.88, 0), Vector3(2.18, 0.06, 0.06), iron_mat)
-		_box(hinge, Vector3(dir_in * 1.10, 1.62, 0), Vector3(2.18, 0.07, 0.07), iron_mat)
-		for b_i in range(7):
-			var bx: float = dir_in * (0.18 + float(b_i) * 0.32)
-			var bh: float = 1.48 + (float(b_i) / 6.0) * 0.24
-			_cyl(hinge, Vector3(bx, bh * 0.5 + 0.16, 0), 0.026, 0.026, bh, iron_mat, 6)
-			_cyl(hinge, Vector3(bx, bh + 0.22, 0), 0.0, 0.052, 0.14, brass_mat, 4, Vector3(0, 45, 0))
-
-	# Intertwined Crimson Maple Vines + Leaf Clusters locking the iron gates
+		var inwards := -side
+		for i in 7:
+			var u := (i + .5) / 7.0
+			var h := 1.84 + (.54 * sin(u * PI * .5) if arched else .23*pow(u,3))
+			CraftMesh.block(hinge, Vector3(inwards*u*2.17,.13+h*.5,0), Vector3(.303,h,.173), wood,.026)
+			CraftMesh.block(hinge, Vector3(inwards*u*2.17,.13+h,0), Vector3(.307,.085,.205), bronze,.016)
+		for y in [.284,1.806]:
+			CraftMesh.block(hinge, Vector3(inwards*1.09,y,0),Vector3(2.17,.151,.225),iron)
+			CraftMesh.block(hinge, Vector3(inwards*1.09,y+.016,0),Vector3(2.17,.029,.233),bronze)
+		for u in [.135,2.08]:
+			CraftMesh.block(hinge, Vector3(inwards*u,1.04,0),Vector3(.133,1.87,.24),iron)
+		var wings := CraftMesh.new()
+		for front in [-1.0,1.0]:
+			for j in 3:
+				var base := Vector3(inwards*1.83, .767 + j*.21, front*.143)
+				var tip := base + Vector3(side*(1.03+j*.20),.016+(j-1)*.35,0)
+				var mid := base.lerp(tip,.54)
+				var n := Vector3(0,0,front)
+				wings.quad(base,mid+Vector3.UP*.117,tip,mid-Vector3.UP*.094,Color("d49648"),n)
+				wings.quad(base+n*.005,mid+Vector3.UP*.06+n*.005,tip+n*.005,mid-Vector3.UP*.04+n*.005,Color("912e17"),n)
+				wings.tube(base,tip,.018,.007,Color("ffd461"),5)
+		CraftMesh.put(hinge, wings.mesh())
+	CraftMesh.put(root,trim.mesh())
+	# Bronze-edged arch in the west, gently rising tips in the east.
+	var beam: Array[Vector3] = []
+	var piping: Array[Vector3] = []
+	for i in 29:
+		var u := i/14.0 - 1.0
+		var y := 2.39 + cos(u*PI*.5)*.58 if arched else 2.38+.245*pow(absf(u),4)
+		var v := Vector3(u * (2.45 if arched else 3.16), y, 0)
+		beam.append(v)
+		piping.append(v + Vector3(0,.067,.106))
+	CraftMesh.put(root,HomeFurniture3D.swept_tube(beam,.148,10),Vector3.ZERO,iron)
+	CraftMesh.put(root,HomeFurniture3D.swept_tube(piping,.047,8),Vector3.ZERO,bronze)
 	var seal := Node3D.new()
 	root.add_child(seal)
-	var vine_wood := VisualPolish.make_organic_mat(Color(0.32, 0.16, 0.14), 2.8, 0.72, 0.92)
-	for v_i in range(2):
-		var pts: Array[Vector3] = []
-		for k in range(8):
-			var u := float(k) / 7.0
-			pts.append(Vector3(lerpf(-1.62, 1.62, u), 0.62 + float(v_i) * 0.44 + sin(u * TAU + float(v_i)) * 0.18, 0.07))
-		_swept_vine(seal, pts, 0.052, 0.038, vine_wood, 7)
-		for lu in [0.18, 0.38, 0.62, 0.82]:
-			var lx := lerpf(-1.55, 1.55, lu)
-			var ly := 0.62 + float(v_i) * 0.44 + sin(lu * TAU + float(v_i)) * 0.18
-			_sphere(seal, Vector3(lx, ly + 0.05, 0.10), Vector3(0.20, 0.13, 0.11), crimson_vine, 8, 6)
-	_sphere(seal, Vector3(0, 0.95, 0.11), Vector3(0.22, 0.22, 0.14), brass_mat)
-
+	seal.position = Vector3(0,1.039,0)
+	for band in [[.626,.33,bronze],[.555,.35,iron],[.459,.37,hot],[.416,.389,iron]]:
+		_cyl(seal,Vector3.ZERO,band[0],band[0],band[1],band[2],8,Vector3(90,0,0))
+	for side in [-1.,1.]:
+		_flame_cluster(seal,Vector3(0,-.278,side*.231),.714,flame,fire_mesh)
+	# Narrow tongues rise out of the sill. Both the sill and its fire recede on unlock.
+	CraftMesh.block(seal,Vector3(0,-.932,.12),Vector3(4.25,.172,.38),iron,.04)
+	CraftMesh.block(seal,Vector3(0,-.876,.27),Vector3(4.18,.047,.112),hot,.016)
+	for j in range(-12,13):
+		var f := CraftMesh.put(seal, fire_mesh, Vector3(.164*j,-.906,.188), flame)
+		f.scale = Vector3(.54,.546+.21*cos(j*2.47)+.079*sin(j*1.53),.46)
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var col := _add_static_box(parent, gate_pos, Vector3(4.8, 2.5, 1.5))
 	return {
 		"kind": "double_doors_z",

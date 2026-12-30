@@ -17,6 +17,21 @@ var _hitstop_id: int = 0
 var _hitstop_end_usec: int = 0
 var _active_particles: Array[Dictionary] = []
 
+static var _shared_box_mesh: BoxMesh = null
+static var _shared_ring_mesh: TorusMesh = null
+
+
+static func _ensure_shared_meshes() -> void:
+	if _shared_box_mesh == null:
+		_shared_box_mesh = BoxMesh.new()
+		_shared_box_mesh.size = Vector3(0.11, 0.13, 0.11)
+	if _shared_ring_mesh == null:
+		_shared_ring_mesh = TorusMesh.new()
+		_shared_ring_mesh.inner_radius = 0.42
+		_shared_ring_mesh.outer_radius = 0.52
+		_shared_ring_mesh.rings = 16
+		_shared_ring_mesh.ring_segments = 6
+
 
 func _ready() -> void:
 	instance = self
@@ -45,10 +60,11 @@ func _process(delta: float) -> void:
 	# Update pooled/active 3D physics splash particles (asymmetric drag & gravity)
 	for i in range(_active_particles.size() - 1, -1, -1):
 		var p: Dictionary = _active_particles[i]
-		var node: MeshInstance3D = p["node"]
-		if not is_instance_valid(node):
+		# A level can disappear while its splash is still active. Validate before the typed assignment.
+		if not is_instance_valid(p.node):
 			_active_particles.remove_at(i)
 			continue
+		var node: MeshInstance3D = p.node
 		p["age"] += delta
 		var t_norm: float = p["age"] / p["life"]
 		if t_norm >= 1.0:
@@ -106,22 +122,31 @@ static func apply_camera_shake(cam: Camera3D, max_h: float = 0.22, max_v: float 
 static func spawn_splash(parent: Node, origin: Vector3, col: Color, count: int = 14, speed_scale: float = 1.0, shockwave: bool = true) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	_ensure_shared_meshes()
 	var accent := col.lightened(0.28)
+	var mat_main := StandardMaterial3D.new()
+	mat_main.albedo_color = col
+	mat_main.roughness = 0.35
+	mat_main.metallic_specular = 0.18
+	mat_main.emission_enabled = true
+	mat_main.emission = col
+	mat_main.emission_energy_multiplier = 1.25
+
+	var mat_acc := StandardMaterial3D.new()
+	mat_acc.albedo_color = accent
+	mat_acc.roughness = 0.35
+	mat_acc.metallic_specular = 0.18
+	mat_acc.emission_enabled = true
+	mat_acc.emission = accent
+	mat_acc.emission_energy_multiplier = 1.25
+
 	for i in range(count):
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		var sz := randf_range(0.07, 0.14)
-		bm.size = Vector3(sz, sz * randf_range(0.8, 1.6), sz)
-		mi.mesh = bm
-		var mat := StandardMaterial3D.new()
-		var c := col if i % 3 != 0 else accent
-		mat.albedo_color = c
-		mat.roughness = 0.35
-		mat.metallic_specular = 0.18
-		mat.emission_enabled = true
-		mat.emission = c
-		mat.emission_energy_multiplier = 1.25
-		mi.material_override = mat
+		mi.mesh = _shared_box_mesh
+		mi.material_override = mat_main if i % 3 != 0 else mat_acc
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var sc_v := Vector3(randf_range(0.65, 1.25), randf_range(0.70, 1.45), randf_range(0.65, 1.25))
+		mi.scale = sc_v
 		mi.position = origin + Vector3(randf_range(-0.15, 0.15), randf_range(0.22, 0.58), randf_range(-0.15, 0.15))
 		mi.rotation = Vector3(randf_range(0, TAU), randf_range(0, TAU), randf_range(0, TAU))
 		parent.add_child(mi)
@@ -136,7 +161,7 @@ static func spawn_splash(parent: Node, origin: Vector3, col: Color, count: int =
 				"grav": 13.5,
 				"age": 0.0,
 				"life": randf_range(0.36, 0.64),
-				"base_scale": Vector3.ONE,
+				"base_scale": sc_v,
 			})
 		else:
 			var tw := parent.create_tween()
@@ -145,12 +170,8 @@ static func spawn_splash(parent: Node, origin: Vector3, col: Color, count: int =
 
 	if shockwave:
 		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.42
-		tm.outer_radius = 0.52
-		tm.rings = 16
-		tm.ring_segments = 6
-		ring.mesh = tm
+		ring.mesh = _shared_ring_mesh
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var rmat := StandardMaterial3D.new()
 		rmat.albedo_color = Color(col.r, col.g, col.b, 0.88)
 		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

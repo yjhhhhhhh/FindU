@@ -179,6 +179,20 @@ static func wire_button_juice(btn: Button) -> void:
 	# Asymmetric press-and-release spring scale around button center (never shifts hitbox!)
 	btn.mouse_entered.connect(func():
 		SoundFX.play("ui_hover", -17.0, randf_range(0.95, 1.06))
+		if not btn.button_pressed:
+			btn.pivot_offset = btn.size * 0.5
+			var tw := btn.create_tween()
+			tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			tw.tween_property(btn, "scale", Vector2(1.018, 1.018), 0.10)
+	)
+	btn.mouse_exited.connect(func():
+		if not btn.button_pressed:
+			btn.pivot_offset = btn.size * 0.5
+			var tw := btn.create_tween()
+			tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			tw.tween_property(btn, "scale", Vector2.ONE, 0.12)
 	)
 	btn.button_down.connect(func():
 		btn.pivot_offset = btn.size * 0.5
@@ -285,13 +299,13 @@ static func build_level_hud(
 	hud_wrap.add_child(hud_label)
 
 	var hint_lbl := Label.new()
-	hint_lbl.text = "WASD 奔跑  ·  Space 跳跃  ·  E/H 灵蝶指路  ·  ESC 设置"
+	hint_lbl.text = "WASD 移动  ·  Shift 疾跑  ·  Space 跳跃  ·  E/H 灵蝶指路  ·  ESC 设置"
 	hint_lbl.position = Vector2(2, 41)
 	style_floating_label(hint_lbl, 12, Color(0.80, 0.88, 0.86, 0.90), 4)
 	hud_wrap.add_child(hint_lbl)
 
 	# 2. Top-Right Sharp Chamfered Tactical Button (zero border-radius!)
-	var set_btn := make_blade_button("⚙ 设置 [ESC]", false, Vector2(124, 38), 14)
+	var set_btn := make_blade_button("◆ 设置 [ESC]", false, Vector2(124, 38), 14)
 	set_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	set_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	set_btn.offset_right = -20
@@ -299,49 +313,49 @@ static func build_level_hud(
 	set_btn.pressed.connect(on_settings)
 	root.add_child(set_btn)
 
-	# 3. Bottom Narrative Subtitle Veil (Borderless Letterbox Gradient + Brass Filigree Line)
+	# 3. Bottom Narrative Subtitle Veil (narrowed to clear 1152x720 MiniMap cleanly!)
 	var toast_holder := Control.new()
 	toast_holder.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	toast_holder.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	toast_holder.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	toast_holder.offset_left = -410
-	toast_holder.offset_right = 410
-	toast_holder.offset_top = -108
+	toast_holder.offset_left = -320
+	toast_holder.offset_right = 320
+	toast_holder.offset_top = -104
 	toast_holder.offset_bottom = -14
-	toast_holder.custom_minimum_size = Vector2(820, 94)
+	toast_holder.custom_minimum_size = Vector2(640, 90)
 	toast_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(toast_holder)
 
 	var bot_vig := build_edge_vignette(
 		Vector2(0.5, 1.0), Vector2(0.5, 0.0),
-		Color(0.02, 0.05, 0.07, 0.82), Vector2(820, 94)
+		Color(0.02, 0.05, 0.07, 0.82), Vector2(640, 90)
 	)
 	bot_vig.set_anchors_preset(Control.PRESET_FULL_RECT)
 	toast_holder.add_child(bot_vig)
 
 	var t_line_l := ColorRect.new()
 	t_line_l.color = Color(0.96, 0.84, 0.52, 0.68)
-	t_line_l.position = Vector2(120, 12)
-	t_line_l.size = Vector2(256, 1)
+	t_line_l.position = Vector2(64, 12)
+	t_line_l.size = Vector2(214, 1)
 	t_line_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_holder.add_child(t_line_l)
 
 	var t_line_r := ColorRect.new()
 	t_line_r.color = Color(0.96, 0.84, 0.52, 0.68)
-	t_line_r.position = Vector2(444, 12)
-	t_line_r.size = Vector2(256, 1)
+	t_line_r.position = Vector2(362, 12)
+	t_line_r.size = Vector2(214, 1)
 	t_line_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_holder.add_child(t_line_r)
 
 	var t_gem := Polygon2D.new()
 	t_gem.polygon = PackedVector2Array([Vector2(0, -4), Vector2(6, 0), Vector2(0, 4), Vector2(-6, 0)])
 	t_gem.color = Color(0.99, 0.88, 0.56, 0.95)
-	t_gem.position = Vector2(410, 12)
+	t_gem.position = Vector2(320, 12)
 	toast_holder.add_child(t_gem)
 
 	var toast_label := Label.new()
-	toast_label.position = Vector2(50, 22)
-	toast_label.size = Vector2(720, 64)
+	toast_label.position = Vector2(24, 20)
+	toast_label.size = Vector2(592, 64)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -377,3 +391,16 @@ static func animate_toast_in(toast_holder: Control) -> void:
 	var tw := toast_holder.create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(toast_holder, "modulate:a", 1.0, 0.15)
 	tw.parallel().tween_property(toast_holder, "scale", Vector2.ONE, 0.18)
+
+
+static func animate_toast_out(toast_holder: Control) -> void:
+	if toast_holder == null or not is_instance_valid(toast_holder) or not toast_holder.visible:
+		return
+	toast_holder.pivot_offset = toast_holder.size * 0.5
+	var tw := toast_holder.create_tween().set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(toast_holder, "modulate:a", 0.0, 0.12)
+	tw.parallel().tween_property(toast_holder, "scale", Vector2(0.98, 0.96), 0.12)
+	tw.tween_callback(func():
+		if is_instance_valid(toast_holder) and toast_holder.modulate.a <= 0.05:
+			toast_holder.visible = false
+	)

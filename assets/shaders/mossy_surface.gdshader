@@ -10,6 +10,8 @@ uniform float color_variation : hint_range(0.0, 0.6) = 0.24;
 uniform float rough_min : hint_range(0.2, 1.0) = 0.68;
 uniform float rough_max : hint_range(0.3, 1.0) = 0.96;
 uniform float specular_amt : hint_range(0.0, 0.5) = 0.14;
+uniform vec2 uv_anisotropy = vec2(1.0, 1.0);
+uniform float bump_strength : hint_range(0.0, 0.25) = 0.065;
 uniform vec3 emission_tint : source_color = vec3(0.0, 0.0, 0.0);
 uniform float emission_energy : hint_range(0.0, 3.0) = 0.0;
 
@@ -58,11 +60,17 @@ void vertex() {
 void fragment() {
 	// Triplanar-lite blend between XZ ground projection and side cliff projection
 	float upness = clamp(abs(v_world_nrm.y), 0.0, 1.0);
-	vec2 coord = mix(v_world_pos.xy + v_world_pos.zy * 0.5, v_world_pos.xz, smoothstep(0.25, 0.75, upness));
+	vec2 coord = mix(v_world_pos.xy + v_world_pos.zy * 0.5, v_world_pos.xz, smoothstep(0.25, 0.75, upness)) * uv_anisotropy;
 
 	float macro = fbm3(coord * noise_scale);
 	float mid = value_noise(coord * (noise_scale * 3.3) + vec2(5.2, -3.1));
 	float grain = value_noise(coord * micro_scale);
+	float grain_dx = value_noise((coord + vec2(0.045, 0.0)) * micro_scale);
+	float grain_dz = value_noise((coord + vec2(0.0, 0.045)) * micro_scale);
+
+	// Subtle procedural tangent micro-relief for tactile moss, bark & wood grain
+	vec3 bump_w = vec3(grain - grain_dx, 0.0, grain - grain_dz) * bump_strength;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(bump_w, 0.0)).xyz);
 
 	// Warm clearing patches vs cool damp moss shadow pockets
 	vec3 col = mix(cool_shadow_tint.rgb, base_color.rgb, smoothstep(0.18, 0.62, macro));

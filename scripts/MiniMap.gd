@@ -4,6 +4,8 @@ class_name MiniMap
 var world_half_w: float = 24.0
 var world_half_d: float = 16.0
 var player_pos := Vector2.ZERO
+var player_yaw: float = 0.0
+var has_player_yaw: bool = false
 var goal_pos := Vector2.ZERO
 var mushrooms: Array[Dictionary] = []
 var pads: Array[Dictionary] = []
@@ -22,8 +24,11 @@ func configure(hw: float, hd: float, p_goal: Vector3) -> void:
 	goal_pos = Vector2(p_goal.x, p_goal.z)
 
 
-func refresh(p_pos: Vector3, p_mush: Array, p_pads: Array, p_ks_visible: bool, p_ks_pos: Vector3, p_gates: Array) -> void:
+func refresh(p_pos: Vector3, p_mush: Array, p_pads: Array, p_ks_visible: bool, p_ks_pos: Vector3, p_gates: Array, p_yaw: float = 999.0) -> void:
 	player_pos = Vector2(p_pos.x, p_pos.z)
+	if p_yaw < 500.0:
+		player_yaw = p_yaw
+		has_player_yaw = true
 	mushrooms.clear()
 	for m in p_mush:
 		var mp: Vector3 = m["pos"]
@@ -116,12 +121,24 @@ func _draw() -> void:
 		var kp := _to_map(keepsake_pos)
 		_draw_diamond(kp, 5.4, Color(1.0, 0.86, 0.28))
 
-	# Partner / Goal (warm rose-gold beacon)
+	# Partner / Goal (pulsing rose-gold beacon with crisp outline)
 	var goal_p := _to_map(goal_pos)
-	_draw_diamond(goal_p, 7.0, Color(1.0, 0.54, 0.72, 0.38))
-	_draw_diamond(goal_p, 4.5, Color(1.0, 0.62, 0.78))
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0055)
+	_draw_diamond(goal_p, 7.8 + pulse * 2.2, Color(1.0, 0.54, 0.72, 0.28 + pulse * 0.18))
+	_draw_diamond(goal_p, 5.8, Color(0.03, 0.06, 0.08, 0.90))
+	_draw_diamond(goal_p, 4.4, Color(1.0, 0.62, 0.78))
 
-	# Player (crisp ivory-gold diamond + cyan rim)
+	# Player (crisp directional chevron when facing is known + ivory-gold diamond + cyan rim)
 	var pp_map := _to_map(player_pos)
-	_draw_diamond(pp_map, 6.4, Color(0.45, 0.92, 0.95, 0.55))
-	_draw_diamond(pp_map, 3.8, Color(1.0, 0.98, 0.90))
+	if has_player_yaw:
+		var dir2 := Vector2(sin(player_yaw), cos(player_yaw)).normalized()
+		var side2 := Vector2(-dir2.y, dir2.x)
+		var tip := pp_map + dir2 * 8.2
+		var wl := pp_map - dir2 * 3.8 + side2 * 5.2
+		var wr := pp_map - dir2 * 3.8 - side2 * 5.2
+		draw_colored_polygon(PackedVector2Array([tip + dir2 * 1.6, wl + side2 * 1.4, pp_map - dir2 * 2.4, wr - side2 * 1.4]), Color(0.02, 0.06, 0.08, 0.92))
+		draw_colored_polygon(PackedVector2Array([tip, wl, pp_map - dir2 * 1.4, wr]), Color(0.98, 0.96, 0.86))
+	else:
+		_draw_diamond(pp_map, 6.8, Color(0.02, 0.06, 0.08, 0.92))
+		_draw_diamond(pp_map, 5.4, Color(0.45, 0.92, 0.95, 0.72))
+		_draw_diamond(pp_map, 3.6, Color(1.0, 0.98, 0.90))

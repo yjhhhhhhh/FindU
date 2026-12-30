@@ -17,7 +17,7 @@ signal restart_level
 const GRID_N := 19
 const CELL_SZ := 0.106
 const BOARD_ORIGIN := Vector3(-0.46, 0.04, 0.08)
-const QUIZ_DURATION := 5.0
+const QUIZ_DURATION := 4.0
 
 const GIRL_STRINGS := [
 	".....1111.1111.....",
@@ -382,7 +382,7 @@ func _setup_env_and_camera() -> void:
 	var key := DirectionalLight3D.new()
 	key.light_color = Color(1.0, 0.89, 0.72)
 	key.light_energy = 0.85
-	key.shadow_enabled = true
+	CraftMesh.stage_shadows(key,15.)
 	key.rotation_degrees = Vector3(-56, -24, 0)
 	add_child(key)
 
@@ -394,7 +394,7 @@ func _setup_env_and_camera() -> void:
 
 	var desk_light := OmniLight3D.new()
 	desk_light.light_color = Color(1.0, 0.85, 0.58)
-	desk_light.light_energy = 1.65
+	desk_light.light_energy = .71
 	desk_light.omni_range = 6.8
 	desk_light.position = Vector3(-1.75, 1.50, -0.35)
 	add_child(desk_light)
@@ -407,12 +407,21 @@ func _setup_env_and_camera() -> void:
 
 
 func _build_workshop_room() -> void:
-	var oak_mat := VisualPolish.make_organic_mat(Color(0.56, 0.37, 0.21), 1.4, 0.64, 0.88)
-	var dark_wood := VisualPolish.make_organic_mat(Color(0.32, 0.21, 0.13), 1.6, 0.74, 0.94)
-	var cream_wall := VisualPolish.make_organic_mat(Color(0.88, 0.80, 0.68), 0.9, 0.82, 0.96)
-	var floor_mat := VisualPolish.make_terrain_mat(
-		Color(0.38, 0.26, 0.17), Color(0.48, 0.34, 0.22), Color(0.24, 0.18, 0.14), 0.9
-	)
+	var oak_mat := HomeFurniture3D.wood_mat(Color("a36d49"))
+	var dark_wood := HomeFurniture3D.wood_mat(Color("694030"))
+	var cream_wall := HomeFurniture3D.surface(Color("dfc8a8"),HomeFurniture3D.Finish.PLASTER)
+	var floor_mat := HomeFurniture3D.surface(Color("935e45"),HomeFurniture3D.Finish.PLANKS)
+	Atelier.street(self,Vector3(0,-1.45,-11.),0.)
+	Atelier.panel(self,Vector3(-1.9,-1.4,-3.93),5.6,1.26,Color("41615d"))
+	Atelier.garland(self,Vector3(-4.65,2.41,-3.88),5.69)
+	for x in [-4.65,-3.27,-1.87,-.47,.91]:
+		CraftMesh.block(self,Vector3(x,1.25,-4.),Vector3(.092,2.86,.149),dark_wood)
+	CraftMesh.block(self,Vector3(-1.89,1.66,-3.99),Vector3(5.7,.081,.134),dark_wood)
+	CraftMesh.block(self,Vector3(-1.9,-.102,-3.862),Vector3(5.8,.108,.46),oak_mat)
+	for x in [-4.1,-1.32,.44]:
+		HomeFurniture3D.add_potted_plant(self,Vector3(x,-.051,-3.78),.86,Color("ba673d"),Color("428155"),true)
+	HomeFurniture3D.add_potted_plant(self,Vector3(4.45,-1.4,-3.31),1.8)
+	HomeFurniture3D.add_wall_painting(self,Vector3(4.62,1.14,-3.9),Vector2(1.36,1.56),0,preload("res://assets/home/fern.svg"))
 	var brass_mat := _mat(Color(0.90, 0.72, 0.30), 0.26, Color(0.85, 0.66, 0.24), 0.12, 1.0, 0.72)
 	var glass_mat := _mat(Color(0.76, 0.90, 0.98), 0.10, Color.BLACK, 0.0, 0.22)
 
@@ -420,7 +429,7 @@ func _build_workshop_room() -> void:
 	var desk := MeshInstance3D.new()
 	var dm := BoxMesh.new()
 	dm.size = Vector3(4.8, 0.18, 2.6)
-	desk.mesh = dm
+	desk.mesh = CraftMesh.rounded(dm.size,.054)
 	desk.material_override = oak_mat
 	desk.position = Vector3(0.0, -0.09, 0.05)
 	add_child(desk)
@@ -617,7 +626,7 @@ func _build_pegboard_and_tray() -> void:
 	var base := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(board_w, 0.044, board_w)
-	base.mesh = bm
+	base.mesh = CraftMesh.rounded(bm.size,.019)
 	# Unshaded warm parchment-ivory pegboard surface so every single cell has crystal-clear uniform contrast!
 	var board_surf := StandardMaterial3D.new()
 	board_surf.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -626,17 +635,23 @@ func _build_pegboard_and_tray() -> void:
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	board_root.add_child(base)
 
-	var rim_mat := _mat(Color(0.36, 0.25, 0.16), 0.78)
+	var rim_mat := HomeFurniture3D.wood_mat(Color("6c4233"))
+	var brass := _mat(Color("e6ae62"),.32,Color.BLACK,0.,1.,.42)
+	for x in [-1.,1.]:
+		for z in [-1.,1.]:
+			var edge := Vector3(x*(board_w*.5+.018),.04,z*(board_w*.5+.017))
+			CraftMesh.block(board_root,edge,Vector3(.081,.014,.081),brass)
+			HomeFurniture3D.cyl(board_root,edge+Vector3.UP*.01,.021,.021,.009,rim_mat,Vector3.ZERO,10)
 	for side_v in [-1.0, 1.0]:
 		var sv: float = float(side_v)
 		var r_h := MeshInstance3D.new()
 		var rhm := BoxMesh.new(); rhm.size = Vector3(board_w + 0.08, 0.06, 0.05)
-		r_h.mesh = rhm; r_h.material_override = rim_mat
+		r_h.mesh = CraftMesh.rounded(rhm.size,.017); r_h.material_override = rim_mat
 		r_h.position = Vector3(0.0, 0.006, sv * (board_w * 0.5 + 0.02))
 		board_root.add_child(r_h)
 		var r_v := MeshInstance3D.new()
 		var rvm := BoxMesh.new(); rvm.size = Vector3(0.05, 0.06, board_w + 0.08)
-		r_v.mesh = rvm; r_v.material_override = rim_mat
+		r_v.mesh = CraftMesh.rounded(rvm.size,.017); r_v.material_override = rim_mat
 		r_v.position = Vector3(sv * (board_w * 0.5 + 0.02), 0.006, 0.0)
 		board_root.add_child(r_v)
 
@@ -651,17 +666,19 @@ func _build_pegboard_and_tray() -> void:
 	guide_sq.size = Vector3(CELL_SZ * 0.88, 0.004, CELL_SZ * 0.88)
 
 	var half_i := float(GRID_N - 1) * 0.5
+	var pins := MultiMeshInstance3D.new()
+	pins.multimesh = MultiMesh.new()
+	pins.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	pins.multimesh.mesh = peg_mesh
+	pins.multimesh.instance_count = GRID_N*GRID_N
+	pins.material_override = peg_mat
+	pins.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	board_root.add_child(pins)
 	for r in range(GRID_N):
 		for c in range(GRID_N):
 			var cx := (float(c) - half_i) * CELL_SZ
 			var cz := (float(r) - half_i) * CELL_SZ
-			var peg := MeshInstance3D.new()
-			peg.mesh = peg_mesh
-			peg.material_override = peg_mat
-			peg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			peg.position = Vector3(cx, 0.038, cz)
-			board_root.add_child(peg)
-
+			pins.multimesh.set_instance_transform(r*GRID_N+c,Transform3D(Basis.IDENTITY,Vector3(cx,.038,cz)))
 			var tgt: int = int(target_grid[r][c])
 			if tgt > 0:
 				var gsq := MeshInstance3D.new()
@@ -678,6 +695,7 @@ func _build_pegboard_and_tray() -> void:
 				num_lbl.pixel_size = 0.0022
 				num_lbl.font_size = 24
 				num_lbl.shaded = false
+				num_lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				num_lbl.modulate = Color(1.0, 0.99, 0.96, 0.96)
 				num_lbl.outline_modulate = Color(0.05, 0.05, 0.08, 0.98)
 				num_lbl.outline_size = 7
@@ -705,11 +723,11 @@ func _build_pegboard_and_tray() -> void:
 	tray_root.position = Vector3(1.26, 0.04, 0.08)
 	add_child(tray_root)
 
-	var tray_mat := VisualPolish.make_organic_mat(Color(0.45, 0.30, 0.18), 1.8, 0.72, 0.92)
+	var tray_mat := HomeFurniture3D.wood_mat(Color("744638"))
 	var tray_base := MeshInstance3D.new()
 	var tbm := BoxMesh.new()
 	tbm.size = Vector3(0.96, 0.06, 2.08)
-	tray_base.mesh = tbm
+	tray_base.mesh = CraftMesh.rounded(tbm.size,.024)
 	tray_base.material_override = tray_mat
 	tray_root.add_child(tray_base)
 
@@ -729,8 +747,12 @@ func _build_pegboard_and_tray() -> void:
 
 		var dish := MeshInstance3D.new()
 		var dsm := BoxMesh.new(); dsm.size = Vector3(0.38, 0.03, 0.40)
-		dish.mesh = dsm; dish.material_override = _mat(Color(0.24, 0.17, 0.12), 0.82)
+		dish.mesh = CraftMesh.rounded(dsm.size,.013); dish.material_override = _mat(Color(0.24, 0.17, 0.12), 0.82)
 		slot.add_child(dish)
+		for sign_x in [-1.,1.]:
+			CraftMesh.block(slot,Vector3(.197*sign_x,.027,0.),Vector3(.021,.089,.422),tray_mat,.009)
+			CraftMesh.block(slot,Vector3(0.,.027,.202*sign_x),Vector3(.409,.089,.022),tray_mat,.009)
+		CraftMesh.block(slot,Vector3(-.132,.079,-.139),Vector3(.087,.045,.092),brass,.012)
 
 		var bmat: Material = bead_mats[col_idx]
 		for k in range(10):
@@ -738,15 +760,15 @@ func _build_pegboard_and_tray() -> void:
 			mb.mesh = shared_bead_mesh
 			mb.material_override = bmat
 			mb.scale = Vector3.ONE * 1.12
-			mb.position = Vector3(rng.randf_range(-0.12, 0.12), 0.02 + float(k % 2) * 0.022, rng.randf_range(-0.12, 0.12))
+			mb.position = Vector3(((k%8+1)%3-1)*.102+rng.randf_range(-.018,.018),.057+.063*((k+1)/9),((k%8+1)/3-1)*.103+rng.randf_range(-.018,.018))
 			mb.rotation_degrees = Vector3(rng.randf_range(-25, 25), rng.randf_range(0, 360), rng.randf_range(-25, 25))
 			slot.add_child(mb)
 
 		var sel_bar := MeshInstance3D.new()
 		var sbm := BoxMesh.new(); sbm.size = Vector3(0.38, 0.04, 0.04)
-		sel_bar.mesh = sbm
+		sel_bar.mesh = CraftMesh.rounded(sbm.size,.016)
 		sel_bar.material_override = _mat(Color(1.0, 0.90, 0.45), 0.2, Color(1.0, 0.88, 0.42), 1.8)
-		sel_bar.position = Vector3(0.0, 0.035, 0.21)
+		sel_bar.position = Vector3(.0,.069,.21)
 		sel_bar.visible = false
 		slot.add_child(sel_bar)
 
@@ -758,7 +780,7 @@ func _build_pegboard_and_tray() -> void:
 		num_t.modulate = Color(1.0, 0.94, 0.72)
 		num_t.outline_modulate = Color(0.04, 0.05, 0.07)
 		num_t.outline_size = 6
-		num_t.position = Vector3(-0.13, 0.06, -0.13)
+		num_t.position = Vector3(-.132,.107,-.139)
 		num_t.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		slot.add_child(num_t)
 
@@ -1247,6 +1269,8 @@ func _try_place_bead(r: int, c: int, is_drag: bool) -> void:
 
 	var pitch := clampf(0.92 + float(place_combo) * 0.022 + randf_range(-0.02, 0.02), 0.88, 1.38)
 	SoundFX.play("bead_place", -6.0, pitch)
+	if place_combo >= 5 and place_combo % 5 == 0:
+		SoundFX.play("bead_place", -9.5, minf(1.85, pitch * 1.498))
 	GameUI.pulse_hud(hud_label)
 
 	if placed_count >= total_beads:
@@ -1608,7 +1632,8 @@ func _process(delta: float) -> void:
 	if toast_timer > 0.0:
 		toast_timer -= dt
 		if toast_timer <= 0.0 and toast_panel:
-			toast_panel.visible = false
+			toast_timer = 0.0
+			GameUI.animate_toast_out(toast_panel)
 	if wrong_hint_cd > 0.0:
 		wrong_hint_cd = maxf(0.0, wrong_hint_cd - dt)
 	if combo_decay > 0.0:
@@ -1662,8 +1687,8 @@ func _update_intro(dt: float, t: float) -> void:
 		player_model.rotation_degrees = Vector3(0.0, 180.0 + sin(t * 2.8) * 38.0, 0.0)
 		player_model.head_target_yaw = sin(t * 3.4) * 0.55
 		player_model.update_anim(false, false, dt)
-		var cam_p := Vector3(3.15 - intro_t * 0.22, 0.72, 1.85)
-		camera.look_at_from_position(cam_p, Vector3(1.15, -0.15, -1.65), Vector3.UP)
+		var cam_p := Vector3(4.93 - intro_t * .16, 1.02, .31)
+		camera.look_at_from_position(cam_p, Vector3(1.67,-.355,-2.12), Vector3.UP)
 	elif intro_t < 5.05:
 		# Stage 2: Protagonist walks cleanly AROUND the right side of the oak desk (zero desk clipping!)
 		if intro_stage == 0:
@@ -1696,9 +1721,9 @@ func _update_intro(dt: float, t: float) -> void:
 		player_model.update_anim(u < 0.96, false, dt)
 
 		var cam_u := clampf((intro_t - 2.75) / 2.25, 0.0, 1.0)
-		var cam_s := Vector3(2.68, 0.72, 1.85)
+		var cam_s := Vector3(4.586, 1.02, .31)
 		var cam_e := Vector3(0.08, 3.40, 2.08)
-		var look_s := Vector3(1.15, -0.15, -1.65)
+		var look_s := Vector3(1.67,-.355,-2.12)
 		var look_e := Vector3(0.08, 0.02, 0.24)
 		var ease_u := cam_u * cam_u * (3.0 - 2.0 * cam_u)
 		camera.look_at_from_position(cam_s.lerp(cam_e, ease_u), look_s.lerp(look_e, ease_u), Vector3.UP)
@@ -1805,6 +1830,8 @@ func _update_iron(dt: float, t: float) -> void:
 					if bn and is_instance_valid(bn):
 						var ht: float = float(heat_grid[r][c])
 						bn.scale = Vector3(lerpf(1.0, 1.10, ht), lerpf(1.0, 0.78, ht), lerpf(1.0, 1.10, ht))
+						if ht >= 0.92 and shared_fused_mesh and bn.mesh != shared_fused_mesh:
+							bn.mesh = shared_fused_mesh
 				heated_sum += float(heat_grid[r][c])
 
 		var grid_frac := heated_sum / float(maxi(1, total_beads))

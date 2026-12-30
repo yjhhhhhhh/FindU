@@ -7,6 +7,7 @@ class_name VisualPolish
 
 static var _moss_shader: Shader = null
 static var _water_shader: Shader = null
+static var _hotpot_shader: Shader = null
 static var _mat_cache: Dictionary = {}
 
 
@@ -22,6 +23,12 @@ static func _get_water_shader() -> Shader:
 	return _water_shader
 
 
+static func _get_hotpot_shader() -> Shader:
+	if _hotpot_shader == null:
+		_hotpot_shader = load("res://assets/shaders/hotpot_broth.gdshader") as Shader
+	return _hotpot_shader
+
+
 static func make_terrain_mat(
 	base_col: Color,
 	warm_col: Color,
@@ -31,7 +38,9 @@ static func make_terrain_mat(
 	r_max: float = 0.97,
 	variation: float = 0.26
 ) -> Material:
-	var key := "terr_%s_%s_%s_%.2f" % [base_col.to_html(), warm_col.to_html(), cool_col.to_html(), n_scale]
+	var key := "terr_%s_%s_%s_%.2f_%.2f_%.2f_%.2f" % [
+		base_col.to_html(), warm_col.to_html(), cool_col.to_html(), n_scale, r_min, r_max, variation
+	]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var sh := _get_moss_shader()
@@ -96,6 +105,40 @@ static func make_organic_mat(
 	return sm
 
 
+static func make_wood_mat(
+	base_col: Color,
+	grain_anisotropy: Vector2 = Vector2(1.0, 4.8),
+	r_min: float = 0.54,
+	r_max: float = 0.80
+) -> Material:
+	var warm := base_col.lightened(0.16)
+	var cool := base_col.darkened(0.24)
+	var key := "wood_%s_%.2f_%.2f_%.2f_%.2f" % [base_col.to_html(), grain_anisotropy.x, grain_anisotropy.y, r_min, r_max]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var sh := _get_moss_shader()
+	if sh == null:
+		var fb := StandardMaterial3D.new()
+		fb.albedo_color = base_col
+		fb.roughness = (r_min + r_max) * 0.5
+		return fb
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("base_color", base_col)
+	sm.set_shader_parameter("warm_tint", warm)
+	sm.set_shader_parameter("cool_shadow_tint", cool)
+	sm.set_shader_parameter("noise_scale", 1.85)
+	sm.set_shader_parameter("micro_scale", 16.0)
+	sm.set_shader_parameter("uv_anisotropy", grain_anisotropy)
+	sm.set_shader_parameter("bump_strength", 0.085)
+	sm.set_shader_parameter("color_variation", 0.20)
+	sm.set_shader_parameter("rough_min", r_min)
+	sm.set_shader_parameter("rough_max", r_max)
+	sm.set_shader_parameter("specular_amt", 0.18)
+	_mat_cache[key] = sm
+	return sm
+
+
 static func make_water_mat(
 	deep_col: Color = Color(0.05, 0.25, 0.40),
 	shallow_col: Color = Color(0.14, 0.64, 0.70),
@@ -116,4 +159,14 @@ static func make_water_mat(
 	sm.set_shader_parameter("flow_dir", flow)
 	sm.set_shader_parameter("flow_speed", speed)
 	sm.set_shader_parameter("wave_scale", 1.35)
+	return sm
+
+
+static func make_hotpot_broth_mat(pot_radius: float = 23.0, s_amp: float = 5.4) -> ShaderMaterial:
+	var sh := _get_hotpot_shader()
+	var sm := ShaderMaterial.new()
+	if sh != null:
+		sm.shader = sh
+		sm.set_shader_parameter("pot_radius", pot_radius)
+		sm.set_shader_parameter("s_amp", s_amp)
 	return sm

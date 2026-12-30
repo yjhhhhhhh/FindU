@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name PlayerController
 
 const SPEED := 7.0
+const RUN_FACTOR := 1.55
 const ACCEL := 48.0
 const TURN_ACCEL := 78.0
 const DECEL := 38.0
@@ -30,6 +31,7 @@ var jump_buffer: float = 0.0
 var attack_buffer: float = 0.0
 var was_on_floor: bool = true
 var prev_vy: float = 0.0
+var _step_side: float = 1.0
 var _anim_scale := Vector3.ONE
 var _anim_scale_vel := Vector3.ZERO
 
@@ -37,6 +39,9 @@ signal moved_step(pos: Vector3)
 signal landed(pos: Vector3, impact: float)
 signal attacked(pos: Vector3, forward: Vector3)
 
+
+static func sprint_held() -> bool:
+	return Input.is_key_pressed(KEY_SHIFT)
 
 func setup(p_role: String) -> void:
 	role = p_role
@@ -137,6 +142,9 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		_update_squash_spring(real_dt)
 		if model:
+			if model.body_pivot:
+				model.body_pivot.rotation.x = lerpf(model.body_pivot.rotation.x, 0.0, minf(1.0, delta * 12.0))
+				model.body_pivot.rotation.z = lerpf(model.body_pivot.rotation.z, 0.0, minf(1.0, delta * 12.0))
 			model.update_anim(false, not is_on_floor(), delta)
 		was_on_floor = is_on_floor()
 		return
@@ -148,6 +156,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = JUMP_VELOCITY
 		on_ground = false
 		trigger_squash(Vector3(0.84, 1.22, 0.84))
+		moved_step.emit(global_position)
 		SoundFX.play("jump", -8.0)
 
 	# Buffered Attack Execution
@@ -166,10 +175,12 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(ix, 0.0, iz)
 
 	var walking := dir.length() > 0.05
+	var running := walking and sprint_held()
+	var target_speed := SPEED * RUN_FACTOR if running else SPEED
 	if walking:
 		dir = dir.normalized()
-		var target_vx := dir.x * SPEED
-		var target_vz := dir.z * SPEED
+		var target_vx := dir.x * target_speed
+		var target_vz := dir.z * target_speed
 		var cur_h := Vector2(velocity.x, velocity.z)
 		var tgt_h := Vector2(target_vx, target_vz)
 		var reversing := cur_h.length() > 0.5 and cur_h.normalized().dot(tgt_h.normalized()) < -0.15
@@ -179,22 +190,30 @@ func _physics_process(delta: float) -> void:
 
 		if model:
 			var target_yaw := atan2(dir.x, dir.z)
+			var yaw_diff := wrapf(target_yaw - model.rotation.y, -PI, PI)
 			model.rotation.y = lerp_angle(model.rotation.y, target_yaw, minf(1.0, delta * 15.0))
-			# Subtle forward lean proportional to speed
-			var spd_ratio := clampf(Vector2(velocity.x, velocity.z).length() / SPEED, 0.0, 1.0)
-			model.body_pivot.rotation.x = lerpf(model.body_pivot.rotation.x, 0.09 * spd_ratio, minf(1.0, delta * 12.0))
+			# Subtle forward lean + dynamic turn banking proportional to actual ground speed!
+			var actual_h := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+			var spd_ratio := clampf(actual_h / SPEED, 0.0, RUN_FACTOR)
+			model.body_pivot.rotation.x = lerpf(model.body_pivot.rotation.x, 0.095 * spd_ratio, minf(1.0, delta * 12.0))
+			model.body_pivot.rotation.z = lerpf(model.body_pivot.rotation.z, clampf(-yaw_diff * 0.14, -0.14, 0.14) * spd_ratio, minf(1.0, delta * 10.0))
 
-		if on_ground:
+		if on_ground and Vector2(get_real_velocity().x, get_real_velocity().z).length() > 0.65:
 			dust_timer += delta
-			if dust_timer >= 0.23:
+			if dust_timer >= (0.155 if running else 0.23):
 				dust_timer = 0.0
-				SoundFX.play("step", -19.5)
-				moved_step.emit(global_position)
+				_step_side = -_step_side
+				var side_off := Vector3(cos(model.rotation.y), 0.0, -sin(model.rotation.y)) * (_step_side * 0.14) if model else Vector3.ZERO
+				SoundFX.play("step", -19.5, randf_range(0.92, 1.12))
+				moved_step.emit(global_position + side_off)
 	else:
 		# Smooth ease-out settle instead of abrupt robotic snap
 		var dec := DECEL if on_ground else (AIR_ACCEL * 0.65)
 		velocity.x = move_toward(velocity.x, 0.0, dec * delta)
 		velocity.z = move_toward(velocity.z, 0.0, dec * delta)
+		if model and model.body_pivot:
+			model.body_pivot.rotation.x = lerpf(model.body_pivot.rotation.x, 0.0, minf(1.0, delta * 12.0))
+			model.body_pivot.rotation.z = lerpf(model.body_pivot.rotation.z, 0.0, minf(1.0, delta * 12.0))
 
 	prev_vy = velocity.y
 	move_and_slide()
@@ -210,7 +229,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_squash_spring(real_dt)
 	if model:
-		model.update_anim(walking, not now_floor, delta)
+		model.update_anim(walking, not now_floor, delta * (1.38 if running and now_floor else 1.0))
 
 
 func _update_squash_spring(dt: float) -> void:
